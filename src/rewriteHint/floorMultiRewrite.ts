@@ -5,7 +5,7 @@ import { requestManySlotTags, type TagRunOutcome } from '@/autoTag/runner';
 import { onChatMutation } from '@/floor/chatObserver';
 import { backendStatus } from '@/generate';
 import { getContext, isAiStoryMessage } from '@/st/context';
-import { parseImageTags } from '@/st/imageTagRegex';
+import { parseImageTagContent, parseImageTags } from '@/st/imageTagRegex';
 import { isCurrentChatExcluded, settings } from '@/state/settings';
 
 import { slotThumb } from './floorPassageGen';
@@ -36,6 +36,8 @@ export interface SlotItem {
   noNl: boolean;
   /** 这张图前面的几段正文(和图片浏览大图下面那块同一份),对照着写修改要求 */
   context?: ImageContextText | null;
+  /** 这张图提示词里的角色名,按人物筛图用(slotFilter.ts) */
+  names: string[];
 }
 
 function setRunning(button: HTMLElement, running: boolean): void {
@@ -104,11 +106,13 @@ export function openMultiRewriteFor(floor: number, button?: HTMLElement, onDone?
   }
   const at = { chatId: getContext()?.getCurrentChatId?.() ?? '', messageId: floor, swipeId: message.swipe_id ?? 0 };
   // 书内插图（epub 导入的）不列：改写会换掉它的标记，原图就对不上了
+  const tags = parseImageTags(message.mes ?? '');
   const items = generatedSlotSeqs(message.mes ?? '').map(seq => ({
     seq,
     src: slotThumb(floor, seq),
     noNl: slotNoNl({ ...at, seq }),
     context: textBeforeImage(message.mes ?? '', seq, settings.excludes.customStripTags),
+    names: parseImageTagContent(tags[seq] ?? '').characters.map(c => c.name),
   }));
   if (!items.length) {
     toastr.info(parseImageTags(message.mes ?? '').length ? '本楼只有书内插图，没有柏宝绘生成的图可改' : '本楼还没有图', '柏宝绘');

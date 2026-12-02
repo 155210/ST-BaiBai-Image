@@ -52,4 +52,12 @@ describe('一起改几张', () => {
     const [edit] = normalizeSlotEdits(combineSlotEdits([{ seq: 0, hint: own }], '下雨'));
     expect(edit.hint.endsWith('下雨')).toBe(true);
   });
+
+  it('筛过人物:共同要求只给筛出来的几张,单张写的照旧', () => {
+    const items = [{ seq: 0, hint: '' }, { seq: 1, hint: '全身' }, { seq: 2, hint: '' }];
+    expect(combineSlotEdits(items, '换衣服', new Set([0]))).toEqual([
+      { seq: 0, hint: '换衣服' },
+      { seq: 1, hint: '全身' },
+    ]);
+  });
 });

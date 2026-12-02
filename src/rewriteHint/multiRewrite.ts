@@ -24,12 +24,14 @@ const MAX_SLOT_HINT = MAX_REWRITE_HINT * 2 + 20;
  * 弹窗里每张的要求 + 底下「每张都要改」的共同要求,拼成交给 runner 的列表。
  * 共同要求写了 = 每张都改(单张留空也改);没写 = 只改单独写了要求的那几张。
  */
-export function combineSlotEdits(items: { seq: number; hint: string }[], common: string): SlotEdit[] {
+export function combineSlotEdits(items: { seq: number; hint: string }[], common: string, commonSeqs?: Set<number>): SlotEdit[] {
   const shared = normalizeRewriteHint(common);
   return items
     .map(item => {
       const own = normalizeRewriteHint(item.hint);
-      const hint = own && shared ? `${own}\n另外（每张都要）：${shared}` : own || shared;
+      // fork:按人物筛过时,共同要求只给筛出来的那几张
+      const mine = !commonSeqs || commonSeqs.has(item.seq) ? shared : '';
+      const hint = own && mine ? `${own}\n另外（每张都要）：${mine}` : own || mine;
       return { seq: item.seq, hint };
     })
     .filter(e => e.hint);
