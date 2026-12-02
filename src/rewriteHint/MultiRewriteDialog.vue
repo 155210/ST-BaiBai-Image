@@ -5,7 +5,6 @@ import BbiTextarea from '@/components/BbiTextarea.vue';
 import ModalMask from '@/components/ModalMask.vue';
 
 import type { SlotItem } from './floorMultiRewrite';
-import { MAX_REWRITE_HINT } from './hint';
 import { combineSlotEdits, type SlotEdit } from './multiRewrite';
 import { slotHasName, slotNameChips } from './slotFilter';
 
@@ -113,7 +112,6 @@ onBeforeUnmount(() => {
             v-model="hints[i]"
             :rows="1"
             :max-rows="4"
-            :maxlength="MAX_REWRITE_HINT"
             placeholder="这张怎么改（留空不改），比如：换成全身构图"
           />
           <label class="bbi-multi-rewrite__nonl">
@@ -128,7 +126,6 @@ onBeforeUnmount(() => {
           v-model="common"
           :rows="1"
           :max-rows="3"
-          :maxlength="MAX_REWRITE_HINT"
           enterkeyhint="done"
           :placeholder="filtering ? `只改上面筛出来的图，比如：${who.trim()}换成泳装` : '写了就每张都改，比如：都换成夜晚、加上下雨'"
         />

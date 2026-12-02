@@ -5,7 +5,6 @@ import BbiTextarea from '@/components/BbiTextarea.vue';
 import Icon from '@/components/Icon.vue';
 import ModalMask from '@/components/ModalMask.vue';
 
-import { MAX_REWRITE_HINT } from './hint';
 import PassageList from './PassageList.vue';
 import type { ImageMarks } from './floorPassageGen';
 import type { Passage } from './passage';
@@ -198,7 +197,6 @@ onMounted(() => {
           v-model="extra"
           :rows="1"
           :max-rows="3"
-          :maxlength="MAX_REWRITE_HINT"
           enterkeyhint="done"
           placeholder="比如：全身构图、加上下雨的背景"
         />

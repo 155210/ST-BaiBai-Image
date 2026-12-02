@@ -48,7 +48,7 @@ function snippet(text: string, head = 18, tail = 10): string {
 export function passageHint(picked: Passage[]): string {
   if (!picked.length) return '';
   const ids = picked.map(p => `⟦${p.id}⟧`).join('');
-  // 选得多时只引首尾两段,免得一行要求就把 500 字上限吃光
+  // 选得多时只引首尾两段,免得要求太长淹没正文
   const shown = picked.length > 3 ? [picked[0], picked[picked.length - 1]] : picked;
   const quotes = shown.map(p => `「${snippet(p.text)}」`).join(picked.length > 3 ? '……' : '');
   return `${PASSAGE_HINT_PREFIX} ${ids} 这部分描写的画面：${quotes}，不要画别的段落的场景。`;

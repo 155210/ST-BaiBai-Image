@@ -1,6 +1,6 @@
 import { formatPromptText, parseImageTagContent, parseImageTags, replaceImageTagAt } from '@/st/imageTagRegex';
 
-import { MAX_REWRITE_HINT, normalizeRewriteHint } from './hint';
+import { normalizeRewriteHint } from './hint';
 import { clearPendingMove } from './move';
 
 /**
@@ -16,9 +16,6 @@ export interface SlotEdit {
   /** 用户写的修改要求 */
   hint: string;
 }
-
-/** 单张要求 + 「每张都要改」的共同要求拼起来,所以上限是单条的两倍多一点。 */
-const MAX_SLOT_HINT = MAX_REWRITE_HINT * 2 + 20;
 
 /**
  * 弹窗里每张的要求 + 底下「每张都要改」的共同要求,拼成交给 runner 的列表。
@@ -41,7 +38,7 @@ export function combineSlotEdits(items: { seq: number; hint: string }[], common:
 export function normalizeSlotEdits(edits: SlotEdit[]): SlotEdit[] {
   const seen = new Set<number>();
   return edits
-    .map(e => ({ seq: e.seq, hint: normalizeRewriteHint(e.hint, MAX_SLOT_HINT) }))
+    .map(e => ({ seq: e.seq, hint: normalizeRewriteHint(e.hint) }))
     .filter(e => e.hint && !seen.has(e.seq) && seen.add(e.seq))
     .sort((a, b) => a.seq - b.seq);
 }

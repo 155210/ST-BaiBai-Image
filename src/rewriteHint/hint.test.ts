@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildSlotTaskNote } from '@/autoTag/slotPlan';
 
-import { MAX_REWRITE_HINT, normalizeRewriteHint, withRewriteHint } from './hint';
+import { normalizeRewriteHint, withRewriteHint } from './hint';
 
 describe('normalizeRewriteHint', () => {
   it('去首尾空白、折叠多余空行', () => {
@@ -17,8 +17,8 @@ describe('normalizeRewriteHint', () => {
     expect(normalizeRewriteHint(undefined)).toBe('');
   });
 
-  it('超长截断', () => {
-    expect(normalizeRewriteHint('雨'.repeat(MAX_REWRITE_HINT + 50))).toHaveLength(MAX_REWRITE_HINT);
+  it('不限字数,多长都照发', () => {
+    expect(normalizeRewriteHint('雨'.repeat(3000))).toHaveLength(3000);
   });
 });
 
