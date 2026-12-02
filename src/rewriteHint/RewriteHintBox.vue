@@ -3,7 +3,6 @@ import { computed, ref } from 'vue';
 
 import BbiTextarea from '@/components/BbiTextarea.vue';
 
-import { MAX_REWRITE_HINT } from './hint';
 import PassageList from './PassageList.vue';
 import { applyPassageHint, floorPassages, passageFloor, passageHint, PASSAGE_HINT_PREFIX, type Passage } from './passage';
 
@@ -82,7 +81,6 @@ function clearPick(): void {
       :model-value="modelValue"
       :rows="1"
       :max-rows="4"
-      :maxlength="MAX_REWRITE_HINT"
       :disabled="disabled"
       enterkeyhint="done"
       placeholder="比如：加上下雨的背景、换成全身构图"

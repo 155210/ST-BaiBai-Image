@@ -173,7 +173,7 @@ export function openPassageGenDialog(floor: number, handlers: DialogHandlers, ex
         onSubmit: (groups: string[][], extra: string) => {
           if (closing) return;
           const chosen = groups.map(ids => passages.filter(p => ids.includes(p.id)));
-          // 段落那几行不截断(分组多时会超过要求的字数上限),只截用户另写的要求
+          // 段落那几行加用户另写的要求,都不限字数
           const hint = [passageGroupsHint(chosen), normalizeRewriteHint(extra)].filter(s => s.trim()).join('\n');
           // 存档留到写成为止(下次打开时正文变了才作废):等 AI 的时候页面被杀也不丢
           saveDraft(key, { ...draftFrom(regen, groups, extra, passages), sent: textMark(text) });

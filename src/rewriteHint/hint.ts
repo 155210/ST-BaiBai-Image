@@ -9,16 +9,13 @@
  * 留空 = 与上游行为完全一致(withRewriteHint 原样返回 taskNote)。
  */
 
-/** 附加要求的字数上限:这是一句话的要求,不是第二份提示词;过长截断免得淹没正文。 */
-export const MAX_REWRITE_HINT = 500;
-
-/** 归一:去首尾空白、折叠多余空行、截断。返回空串 = 没有附加要求。 */
-export function normalizeRewriteHint(raw: string | null | undefined, max = MAX_REWRITE_HINT): string {
+/** 归一:去首尾空白、折叠多余空行。不限字数(用户要求写多长都照发)。返回空串 = 没有附加要求。 */
+export function normalizeRewriteHint(raw: string | null | undefined): string {
   const text = String(raw ?? '')
     .replace(/\r\n?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-  return text.length > max ? text.slice(0, max) : text;
+  return text;
 }
 
 /**
