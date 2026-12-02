@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import BbiTextarea from '@/components/BbiTextarea.vue';
+import Icon from '@/components/Icon.vue';
 import ModalMask from '@/components/ModalMask.vue';
 
 import type { SlotItem } from './floorMultiRewrite';
@@ -71,10 +72,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <ModalMask :open="open" top-layer @close="emit('close')">
+  <ModalMask :open="open" top-layer no-mask-close @close="emit('close')">
     <div class="bbi-modal" role="dialog" aria-modal="true" aria-label="一起改这层的图">
       <header class="bbi-modal-head">
         <span class="bbi-modal-title">一起改这层的图（第 {{ floor }} 楼）</span>
+        <button class="bbi-icon-mini" type="button" title="关闭" @click="emit('close')">
+          <Icon name="close" />
+        </button>
       </header>
       <p class="bbi-multi-rewrite__tip">给要改的那几张写修改要求，留空的不动；每张都要改的写在最下面。几张一起只问一次 AI，改完一起重新出图，旧图留在卡片历史里。</p>
       <div class="bbi-multi-rewrite__filter">
@@ -130,7 +134,7 @@ onBeforeUnmount(() => {
           :placeholder="filtering ? `只改上面筛出来的图，比如：${who.trim()}换成泳装` : '写了就每张都改，比如：都换成夜晚、加上下雨'"
         />
       </label>
-      <footer class="bbi-modal-foot">
+      <footer class="bbi-modal-foot bbi-multi-rewrite__foot">
         <span class="bbi-multi-rewrite__spacer"></span>
         <button class="bbi-btn" type="button" @click="emit('close')">取消</button>
         <button
@@ -148,6 +152,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* 按钮钉在弹窗底部,不用滑到最下面才看得到(与 .bbi-modal-head 的 sticky 对称,负 margin 抵消 18px 内边距) */
+.bbi-multi-rewrite__foot {
+  position: sticky;
+  bottom: -18px;
+  z-index: 1;
+  margin: 0 -18px -18px;
+  padding: 12px 18px 18px;
+  border-top: 1px solid var(--bbi-line);
+  background: var(--bbi-bg);
+}
+
 .bbi-multi-rewrite__nonl {
   display: flex;
   align-items: center;

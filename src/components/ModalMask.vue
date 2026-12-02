@@ -17,11 +17,13 @@
  */
 import { modalHost } from '@/state/ui';
 
-defineProps<{
+const props = defineProps<{
   /** 弹窗是否显示 */
   open?: boolean;
   /** 叠加在其它弹窗之上(更高 z-index),如渠道弹窗里再开删除确认 */
   topLayer?: boolean;
+  /** 点遮罩不关:有大段输入的弹窗用,免得误触外面把填的内容丢了(只能点关闭/取消) */
+  noMaskClose?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -35,7 +37,7 @@ const emit = defineEmits<{ (e: 'close'): void }>();
         v-if="open"
         class="bbi-modal-mask"
         :class="{ 'bbi-modal-mask-top': topLayer }"
-        @mousedown.self="emit('close')"
+        @mousedown.self="!props.noMaskClose && emit('close')"
       >
         <slot />
       </div>
