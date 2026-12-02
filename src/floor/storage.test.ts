@@ -705,4 +705,25 @@ describe('deleteImageResult on shared files', () => {
     expect(saveChat).toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('deletes the shared file when forceFile is set', async () => {
+    const message = fakeMessage();
+    const path = '/user/images/柏宝绘_c/bbi_a.png';
+    message.extra = { [BBI_IMAGE_EXTRA_KEY]: appendEntry({}, 0, 'h', fakeEntry({ path, chatId: 'chat-a' })) };
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      SillyTavern: {
+        getContext: () => ({
+          chat: [message],
+          saveChat: vi.fn(async () => {}),
+          chatMetadata: {},
+          getRequestHeaders: () => ({}),
+          getCurrentChatId: () => 'chat-a - branch',
+        }),
+      },
+    });
+    expect(await deleteImageResult(0, 0, 'h', 'g1', true)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith('/api/images/delete', expect.objectContaining({ body: JSON.stringify({ path }) }));
+  });
 });

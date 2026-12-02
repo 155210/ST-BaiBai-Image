@@ -530,12 +530,21 @@ export function isImageFileShared(
   return false;
 }
 
+/** 按当前聊天判断这条结果的文件是否可能共用;只看 user/images 下的文件(旧 files 图本来就不删)。 */
+export function isEntryFileSharedHere(entry: BbiImageEntry): boolean {
+  if (!/^\/?user\/images\//.test(entry.path)) return false;
+  const ctx = getContext();
+  return isImageFileShared(entry, ctx?.getCurrentChatId?.(), ctx?.chatMetadata);
+}
+
 /**
  * 删除一条结果：先 extra 删指针并落盘，成功后再删文件（顺序相反会留下
  * 指向已删文件的破指针；文件删除失败则留作孤儿由清理兜底）。
  * 仅删除 user/images 下的文件（连同它的侧写 json），
  * 旧 user/files 图片只移除记录，保留原文件。
  * 文件可能被别的分支共用时（isImageFileShared）也只移除记录，保留文件。
+ *
+ * forceFile=true 时不管是否共用都删文件(用户在弹窗里明确选了「连文件一起删」)。
  *
  * 返回值:false = 记录没删成;'kept' = 记录删了、文件因共用保留;true = 都删了。
  */
@@ -544,6 +553,7 @@ export async function deleteImageResult(
   swipeId: number,
   hash: string,
   genId: string,
+  forceFile = false,
 ): Promise<boolean | 'kept'> {
   const ctx = getContext();
   if (!ctx?.saveChat) return false;
@@ -568,7 +578,7 @@ export async function deleteImageResult(
     return next;
   });
   if (!removed) return false;
-  if (shared) return 'kept';
+  if (shared && !forceFile) return 'kept';
   if (/^\/?user\/images\//.test(pathToDelete)) {
     try {
       await deleteUserImage(pathToDelete);

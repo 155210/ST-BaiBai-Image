@@ -3,7 +3,7 @@ import { backendStatus } from '@/generate';
 import { getGenRecord, slotKey, type GenRecord } from '@/floor/genState';
 import { generateSlot } from '@/floor/slotGenerate';
 import { confirmImageMissing, isImageMissing } from '@/floor/missingImages';
-import { confirmDialog } from '@/components/confirm';
+import { confirmImageDelete } from '@/floor/deleteConfirm';
 import { hydrateMessage } from '@/floor/hydrate';
 import {
   deleteImageResult,
@@ -211,15 +211,14 @@ export async function deleteSlotImage(
     roll && roll.total > 1
       ? `只删第 ${roll.index + 1}/${roll.total} 次这一张，另外 ${roll.total - 1} 次保留。`
       : '同一提示词的其它历史结果不受影响。';
-  const ok = await confirmDialog({
-    title: roll && roll.total > 1 ? `删除第 ${roll.index + 1} 次这张图` : '删除这张图',
-    text: `${which}这张图的聊天记录删掉后无法恢复；images 中的文件会一并删除（若文件可能被其他分支共用则保留），files 中的旧图保留。`,
-    confirmText: '删除',
-    tone: 'danger',
-  });
-  if (!ok) return false;
+  const choice = await confirmImageDelete(
+    roll && roll.total > 1 ? `删除第 ${roll.index + 1} 次这张图` : '删除这张图',
+    which,
+    entry,
+  );
+  if (!choice) return false;
   // 旧提示词的图在别的 hash 桶里,要用它自己的 promptHash
-  const removed = await deleteImageResult(floor, swipeId, promptHash(entry.prompt), entry.generationId);
+  const removed = await deleteImageResult(floor, swipeId, promptHash(entry.prompt), entry.generationId, choice.forceFile);
   if (!removed) {
     toastr.error('删除失败,聊天记录未能保存', '柏宝绘');
     return false;

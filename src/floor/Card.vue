@@ -5,7 +5,6 @@ import type { ImageCharacterPrompt } from '@/autoTag/protocol';
 import { cancelFloorTags } from '@/autoTag/runner';
 import { effectiveOrientation, type Orientation } from '@/backends/size';
 import Icon from '@/components/Icon.vue';
-import { confirmDialog } from '@/components/confirm';
 import { backendStatus } from '@/generate';
 import { consumeAutoGenerate, shouldAutoGenerate } from '@/floor/autoGenerate';
 import { isCollapsed, setCollapsed } from '@/floor/collapseState';
@@ -18,6 +17,7 @@ import { openPromptEditor } from '@/floor/promptEditor';
 import { hasSlotVersions, openSlotVersions } from '@/promptVersions/restore'; // fork:提示词历史
 import NoNlFab from '@/nlSwitch/NoNlFab.vue'; // fork:这张出图不发自然语言
 import { generateSlot } from '@/floor/slotGenerate';
+import { confirmImageDelete } from '@/floor/deleteConfirm';
 import { deleteImageResult, promptHash, type BbiImageEntry } from '@/floor/storage';
 import { isTagPlanning } from '@/floor/tagPlanState';
 import { formatGenerationMeta } from '@/generationMeta';
@@ -331,13 +331,8 @@ async function removeEntry(
   target: BbiImageEntry,
   at: { messageId: number; swipeId: number },
 ): Promise<void> {
-  const ok = await confirmDialog({
-    title: '删除这张图',
-    text: '将删除这张图的聊天记录，无法恢复；images 中的文件会一并删除（若文件可能被其他分支共用则保留），files 中的旧图保留。同一提示词的其它历史结果不受影响。',
-    confirmText: '删除',
-    tone: 'danger',
-  });
-  if (!ok) return;
+  const choice = await confirmImageDelete('删除这张图', '同一提示词的其它历史结果不受影响。', target);
+  if (!choice) return;
   // stale 的图存在别的 hash 桶里,删除要用它自己的 promptHash,不能用当前 tag 的
   const bucketHash = promptHash(target.prompt);
   const removed = await deleteImageResult(
@@ -345,6 +340,7 @@ async function removeEntry(
     at.swipeId,
     bucketHash,
     target.generationId,
+    choice.forceFile,
   );
   if (!removed) {
     toastr.error('删除失败,聊天记录未能保存', '柏宝绘');
