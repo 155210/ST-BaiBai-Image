@@ -26,6 +26,8 @@ withDefaults(
     busy?: boolean;
     /** 忙碌时确定按钮文案 */
     busyText?: string;
+    /** 第三个按钮文案(可选,放在取消和确定之间,危险风格);点它 emit alt */
+    altText?: string;
     /** 叠加在其它弹窗之上(更高 z-index),如渠道弹窗里再开删除确认 */
     topLayer?: boolean;
   }>(),
@@ -37,6 +39,7 @@ withDefaults(
     busy: false,
     busyText: '',
     topLayer: false,
+    altText: '',
   },
 );
 
@@ -44,6 +47,7 @@ const emit = defineEmits<{
   (e: 'update:open', v: boolean): void;
   (e: 'confirm'): void;
   (e: 'cancel'): void;
+  (e: 'alt'): void;
 }>();
 
 function cancel() {
@@ -52,6 +56,9 @@ function cancel() {
 }
 function confirm() {
   emit('confirm');
+}
+function alt() {
+  emit('alt');
 }
 </script>
 
@@ -74,6 +81,9 @@ function confirm() {
           <footer class="bbi-modal-foot">
             <span class="bbi-modal-foot-spacer"></span>
             <button class="bbi-btn" type="button" @click="cancel">{{ cancelText }}</button>
+            <button v-if="altText" class="bbi-btn bbi-btn-danger" type="button" :disabled="busy" @click="alt">
+              {{ altText }}
+            </button>
             <button
               class="bbi-btn"
               :class="tone === 'danger' ? 'bbi-btn-danger' : 'bbi-btn-primary'"

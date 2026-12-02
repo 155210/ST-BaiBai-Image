@@ -11,6 +11,16 @@ export interface ConfirmOptions {
   tone?: 'primary' | 'danger';
 }
 
+export interface ChoiceOptions extends ConfirmOptions {
+  /** 第三个按钮文案;不传就和 confirmDialog 一样只有两个按钮 */
+  altText?: string;
+}
+
+/** 点确定 → true */
+export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+  return choiceDialog(options).then(result => result === 'confirm');
+}
+
 // 与 index.ts 的 HOST_ID 保持一致:插件宿主元素,其 shadow root 里有 dist/index.css
 // 与 --bbi-* 主题变量;弹窗必须挂进去才有样式(挂 document.body 会裸奔)。
 const HOST_ID = 'bbi-app-host';
@@ -20,7 +30,8 @@ const HOST_ID = 'bbi-app-host';
  * 挂载进插件 host 的 shadow root;插件窗口开着时 ConfirmDialog 内部 Teleport 到
  * modalHost(浮于窗口之上),关着时 Teleport 禁用、原地渲染,两种状态都可用。
  */
-export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+/** 三选一:确定 → 'confirm',第三个按钮 → 'alt',取消/关闭 → false */
+export function choiceDialog(options: ChoiceOptions): Promise<'confirm' | 'alt' | false> {
   const root = document.getElementById(HOST_ID)?.shadowRoot;
   if (!root) {
     // 取不到 host 等于弹不出窗,返回 false 会被调用方当成「用户取消了」而静默放弃 ——
@@ -32,7 +43,7 @@ export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
   const container = document.createElement('div');
   root.appendChild(container);
   return new Promise(resolve => {
-    const settle = (result: boolean) => {
+    const settle = (result: 'confirm' | 'alt' | false) => {
       render(null, container);
       container.remove();
       resolve(result);
@@ -46,9 +57,11 @@ export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
           confirmText: options.confirmText,
           cancelText: options.cancelText,
           tone: options.tone,
+          altText: options.altText,
           // 聊天侧呼出时可能压在插件窗口/其它弹窗之上
           topLayer: true,
-          onConfirm: () => settle(true),
+          onConfirm: () => settle('confirm'),
+          onAlt: () => settle('alt'),
           onCancel: () => settle(false),
         },
         { default: () => options.text },

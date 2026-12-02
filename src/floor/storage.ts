@@ -42,6 +42,9 @@ export interface BbiImageEntry {
   /** 出图元信息（画师串/vibe/采样参数）。图库当前聊天的快速通道读它，避免逐张抓侧写；
    *  旧数据没有此键。 */
   meta?: GenerationMeta;
+  /** 出图时所在聊天的 id(ST 聊天文件名)。分支/复制出来的聊天里这条记录的 chatId
+   *  与当前聊天不同,删图时据此只删记录、不删共用的文件。旧数据没有此键。 */
+  chatId?: string;
 }
 
 /** [swipeId][promptHash] = 历史 entry 列表。 */
@@ -446,6 +449,7 @@ export async function saveImageResult(
     status: 'ready',
     createdAt,
     slotSeq: seq,
+    chatId,
     ...(meta ? { meta } : {}),
   };
 
@@ -498,20 +502,63 @@ export async function deleteImageFileOnly(path: string): Promise<void> {
 }
 
 /**
+ * 分支插件写在 chat_metadata 里的共享标记:毫秒时间戳。这个聊天里 createdAt 不晚于它的图,
+ * 文件可能被别的聊天(分支副本、接回后的新存档、被分叉的源聊天)共用。见 PUBLIC_API.md。
+ */
+export const BBI_SHARED_UNTIL_KEY = 'bbi_shared_until';
+
+/**
+ * 判断一条结果的图片文件是否可能被别的聊天共用(共用就只删记录、不删文件)。
+ *
+ * 分支(ST 自带的分支/检查点,或分支插件的原生模式)会把整个聊天文件复制一份,
+ * message.extra 里的图片指针跟着复制,两条线指向同一个文件。图片记录散在各聊天里、
+ * 没有反向索引,删图时没法查全库,只能按下面这些线索保守判断,宁可留孤儿也不弄坏别的线:
+ * - 记录里的 chatId 与当前聊天不同:这条是从别的聊天复制过来的;
+ * - 出图时间不晚于 chat_metadata.bbi_shared_until:分支插件在分叉/接回时标过;
+ * - 旧数据没有 chatId,而当前聊天是 ST 分支(chat_metadata.main_chat):多半是复制来的。
+ * 孤儿文件仍在图库里,可以从图库手动删。
+ */
+export function isImageFileShared(
+  entry: Pick<BbiImageEntry, 'chatId' | 'createdAt'>,
+  currentChatId: string | undefined,
+  chatMetadata: Record<string, unknown> | undefined,
+): boolean {
+  if (entry.chatId && currentChatId && entry.chatId !== currentChatId) return true;
+  const sharedUntil = Number(chatMetadata?.[BBI_SHARED_UNTIL_KEY]);
+  if (Number.isFinite(sharedUntil) && sharedUntil > 0 && entry.createdAt <= sharedUntil) return true;
+  if (!entry.chatId && chatMetadata?.main_chat) return true;
+  return false;
+}
+
+/** 按当前聊天判断这条结果的文件是否可能共用;只看 user/images 下的文件(旧 files 图本来就不删)。 */
+export function isEntryFileSharedHere(entry: BbiImageEntry): boolean {
+  if (!/^\/?user\/images\//.test(entry.path)) return false;
+  const ctx = getContext();
+  return isImageFileShared(entry, ctx?.getCurrentChatId?.(), ctx?.chatMetadata);
+}
+
+/**
  * 删除一条结果：先 extra 删指针并落盘，成功后再删文件（顺序相反会留下
  * 指向已删文件的破指针；文件删除失败则留作孤儿由清理兜底）。
  * 仅删除 user/images 下的文件（连同它的侧写 json），
  * 旧 user/files 图片只移除记录，保留原文件。
+ * 文件可能被别的分支共用时（isImageFileShared）也只移除记录，保留文件。
+ *
+ * forceFile=true 时不管是否共用都删文件(用户在弹窗里明确选了「连文件一起删」)。
+ *
+ * 返回值:false = 记录没删成;'kept' = 记录删了、文件因共用保留;true = 都删了。
  */
 export async function deleteImageResult(
   messageId: number,
   swipeId: number,
   hash: string,
   genId: string,
-): Promise<boolean> {
+  forceFile = false,
+): Promise<boolean | 'kept'> {
   const ctx = getContext();
   if (!ctx?.saveChat) return false;
   let pathToDelete = '';
+  let shared = false;
   const removed = await mutateStore(ctx, messageId, store => {
     const bucket = store[String(swipeId)];
     const list = bucket?.[hash];
@@ -519,6 +566,7 @@ export async function deleteImageResult(
     const index = list.findIndex(entry => entry.generationId === genId);
     if (index < 0) return store;
     pathToDelete = list[index].path;
+    shared = isImageFileShared(list[index], ctx.getCurrentChatId?.(), ctx.chatMetadata);
     const nextList = list.filter((_, i) => i !== index);
     const next: BbiImageStore = { ...store };
     next[String(swipeId)] = { ...bucket };
@@ -530,6 +578,7 @@ export async function deleteImageResult(
     return next;
   });
   if (!removed) return false;
+  if (shared && !forceFile) return 'kept';
   if (/^\/?user\/images\//.test(pathToDelete)) {
     try {
       await deleteUserImage(pathToDelete);
