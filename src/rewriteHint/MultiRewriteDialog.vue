@@ -7,6 +7,7 @@ import ModalMask from '@/components/ModalMask.vue';
 import type { SlotItem } from './floorMultiRewrite';
 import { MAX_REWRITE_HINT } from './hint';
 import { combineSlotEdits, type SlotEdit } from './multiRewrite';
+import { slotHasName, slotNameChips } from './slotFilter';
 
 /**
  * 「一起改这层的图」弹窗(floorMultiRewrite.ts 命令式挂载,纪律同 PromptEditor:状态走 props/emit)。
@@ -29,7 +30,22 @@ const open = ref(false);
 const hints = ref<string[]>(props.items.map(() => ''));
 const common = ref('');
 const noNl = ref<boolean[]>(props.items.map(item => item.noNl));
-const filled = computed(() => combineSlotEdits(props.items.map((item, i) => ({ seq: item.seq, hint: hints.value[i] ?? '' })), common.value));
+/** 按人物筛:只列出现了这个人的图,底下的共同要求也只改这几张。 */
+const who = ref('');
+const chips = computed(() => slotNameChips(props.items));
+const shown = computed(() => props.items.map(item => slotHasName(item, who.value)));
+const shownSeqs = computed(() => new Set(props.items.filter((_, i) => shown.value[i]).map(item => item.seq)));
+const filtering = computed(() => who.value.trim() !== '');
+function pick(name: string): void {
+  who.value = who.value.trim() === name ? '' : name;
+}
+const filled = computed(() =>
+  combineSlotEdits(
+    props.items.map((item, i) => ({ seq: item.seq, hint: hints.value[i] ?? '' })),
+    common.value,
+    filtering.value ? shownSeqs.value : undefined,
+  ),
+);
 
 watch(
   () => props.closing,
@@ -62,8 +78,29 @@ onBeforeUnmount(() => {
         <span class="bbi-modal-title">一起改这层的图（第 {{ floor }} 楼）</span>
       </header>
       <p class="bbi-multi-rewrite__tip">给要改的那几张写修改要求，留空的不动；每张都要改的写在最下面。几张一起只问一次 AI，改完一起重新出图，旧图留在卡片历史里。</p>
+      <div class="bbi-multi-rewrite__filter">
+        <label class="bbi-multi-rewrite__filter-row">
+          <span class="bbi-modal-label">只看出现了谁</span>
+          <input v-model="who" class="bbi-input" type="text" enterkeyhint="done" placeholder="填名字，留空看全部" />
+        </label>
+        <div v-if="chips.length" class="bbi-multi-rewrite__chips">
+          <button
+            v-for="name in chips"
+            :key="name"
+            type="button"
+            class="bbi-seg"
+            :class="{ 'is-on': who.trim() === name }"
+            @click="pick(name)"
+          >
+            {{ name }}
+          </button>
+        </div>
+        <p v-if="filtering" class="bbi-multi-rewrite__filter-count">
+          {{ shownSeqs.size ? `有「${who.trim()}」的图：${shownSeqs.size} 张` : `没有图里出现「${who.trim()}」` }}
+        </p>
+      </div>
       <ul class="bbi-multi-rewrite__list">
-        <li v-for="(item, i) in items" :key="item.seq" class="bbi-multi-rewrite__item">
+        <li v-for="(item, i) in items" v-show="shown[i]" :key="item.seq" class="bbi-multi-rewrite__item">
           <span class="bbi-multi-rewrite__no">第 {{ item.seq + 1 }} 张</span>
           <img v-if="item.src" class="bbi-multi-rewrite__img" :src="item.src" :alt="`第 ${item.seq + 1} 张`" loading="lazy" />
           <span v-else class="bbi-multi-rewrite__noimg">这张还没出图</span>
@@ -86,14 +123,14 @@ onBeforeUnmount(() => {
         </li>
       </ul>
       <label class="bbi-multi-rewrite__common">
-        <span class="bbi-modal-label">每张都要改的（可留空）</span>
+        <span class="bbi-modal-label">{{ filtering ? `这 ${shownSeqs.size} 张都要改的（可留空）` : '每张都要改的（可留空）' }}</span>
         <BbiTextarea
           v-model="common"
           :rows="1"
           :max-rows="3"
           :maxlength="MAX_REWRITE_HINT"
           enterkeyhint="done"
-          placeholder="写了就每张都改，比如：都换成夜晚、加上下雨"
+          :placeholder="filtering ? `只改上面筛出来的图，比如：${who.trim()}换成泳装` : '写了就每张都改，比如：都换成夜晚、加上下雨'"
         />
       </label>
       <footer class="bbi-modal-foot">
@@ -120,6 +157,42 @@ onBeforeUnmount(() => {
   gap: 6px;
   font-size: 12.5px;
   opacity: 0.85;
+}
+
+.bbi-multi-rewrite__filter {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bbi-multi-rewrite__filter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bbi-multi-rewrite__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bbi-multi-rewrite__chips .bbi-seg {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 999px;
+}
+
+.bbi-multi-rewrite__chips .bbi-seg.is-on {
+  border-color: var(--bbi-accent);
+}
+
+.bbi-multi-rewrite__filter-count {
+  margin: 0;
+  font-size: 12.5px;
+  opacity: 0.8;
 }
 
 .bbi-multi-rewrite__tip {
