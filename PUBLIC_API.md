@@ -328,3 +328,18 @@ interface STBaiBaiImageApi {
 ```
 
 完整类型定义见插件源码 `src/public/types.ts`。
+
+## 给分支类插件：共享图片标记
+
+柏宝绘的楼层图片记录存在 `message.extra.bbiImage` 里，只是指向服务器文件的指针。分支插件复制聊天文件时，指针跟着复制，两条线会共用同一个图片文件。为了避免在一条线里删图把另一条线的图也删掉，柏宝绘删图时按下面的规则判断「只删记录、保留文件」：
+
+- 记录里的 `chatId`（出图时所在聊天）与当前聊天不同；
+- 记录的 `createdAt` 不晚于当前聊天 `chat_metadata.bbi_shared_until`；
+- 旧记录没有 `chatId`，且当前聊天带 `chat_metadata.main_chat`（ST 自带分支/检查点）。
+
+**分支插件请写 `chat_metadata.bbi_shared_until`**（毫秒时间戳，通常 `Date.now()`）：
+
+1. 分叉时写到**源聊天**上（源聊天正打开时：写 `SillyTavern.getContext().chatMetadata` 再 `saveMetadata()`；已有值时取较大者）。这一步最重要：源聊天自己出的图 `chatId` 和自己一致，只有这个标记能保护分支里的副本。
+2. 新生成的聊天文件（分支副本、接回后的新存档）头部 `chat_metadata` 里也写上同一个值。
+
+被保留的文件仍在柏宝绘图库里，用户可以从图库手动删除。

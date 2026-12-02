@@ -213,7 +213,7 @@ export async function deleteSlotImage(
       : '同一提示词的其它历史结果不受影响。';
   const ok = await confirmDialog({
     title: roll && roll.total > 1 ? `删除第 ${roll.index + 1} 次这张图` : '删除这张图',
-    text: `${which}这张图的聊天记录删掉后无法恢复；images 中的文件会一并删除，files 中的旧图保留。`,
+    text: `${which}这张图的聊天记录删掉后无法恢复；images 中的文件会一并删除（若文件可能被其他分支共用则保留），files 中的旧图保留。`,
     confirmText: '删除',
     tone: 'danger',
   });
@@ -223,6 +223,9 @@ export async function deleteSlotImage(
   if (!removed) {
     toastr.error('删除失败,聊天记录未能保存', '柏宝绘');
     return false;
+  }
+  if (removed === 'kept') {
+    toastr.info('这张图可能被其他分支共用，只删了本线的记录，文件保留（可在图库里删除）', '柏宝绘');
   }
   const context = getContext();
   if (context) hydrateMessage(floor, context);

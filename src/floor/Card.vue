@@ -333,7 +333,7 @@ async function removeEntry(
 ): Promise<void> {
   const ok = await confirmDialog({
     title: '删除这张图',
-    text: '将删除这张图的聊天记录，无法恢复；images 中的文件会一并删除，files 中的旧图保留。同一提示词的其它历史结果不受影响。',
+    text: '将删除这张图的聊天记录，无法恢复；images 中的文件会一并删除（若文件可能被其他分支共用则保留），files 中的旧图保留。同一提示词的其它历史结果不受影响。',
     confirmText: '删除',
     tone: 'danger',
   });
@@ -349,6 +349,9 @@ async function removeEntry(
   if (!removed) {
     toastr.error('删除失败,聊天记录未能保存', '柏宝绘');
     return;
+  }
+  if (removed === 'kept') {
+    toastr.info('这张图可能被其他分支共用，只删了本线的记录，文件保留（可在图库里删除）', '柏宝绘');
   }
   const ctx = getContext();
   if (ctx) hydrateMessage(at.messageId, ctx);

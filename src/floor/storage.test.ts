@@ -7,6 +7,7 @@ import {
   deleteImageResult,
   generationId,
   historyEntries,
+  isImageFileShared,
   imageFileName,
   latestEntry,
   latestStaleEntry,
@@ -661,5 +662,47 @@ describe('deleteImageFileOnly', () => {
       headers: {},
       body: JSON.stringify({ path: '/user/files/bbi_abc_0_h-g1.json' }),
     });
+  });
+});
+
+describe('isImageFileShared', () => {
+  it('treats entries copied from another chat as shared', () => {
+    expect(isImageFileShared({ chatId: 'a', createdAt: 5 }, 'b', {})).toBe(true);
+    expect(isImageFileShared({ chatId: 'a', createdAt: 5 }, 'a', {})).toBe(false);
+  });
+  it('honors bbi_shared_until written by the branch plugin', () => {
+    expect(isImageFileShared({ chatId: 'a', createdAt: 5 }, 'a', { bbi_shared_until: 5 })).toBe(true);
+    expect(isImageFileShared({ chatId: 'a', createdAt: 6 }, 'a', { bbi_shared_until: 5 })).toBe(false);
+    expect(isImageFileShared({ createdAt: 5 }, 'a', { bbi_shared_until: 'x' })).toBe(false);
+  });
+  it('keeps legacy entries in ST branches', () => {
+    expect(isImageFileShared({ createdAt: 5 }, 'b', { main_chat: 'a' })).toBe(true);
+    expect(isImageFileShared({ createdAt: 5 }, 'a', {})).toBe(false);
+  });
+});
+
+describe('deleteImageResult on shared files', () => {
+  it('removes only the record when the entry came from another chat', async () => {
+    const message = fakeMessage();
+    const saveChat = vi.fn(async () => {});
+    const path = '/user/images/柏宝绘_c/bbi_a.png';
+    message.extra = { [BBI_IMAGE_EXTRA_KEY]: appendEntry({}, 0, 'h', fakeEntry({ path, chatId: 'chat-a' })) };
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('window', {
+      SillyTavern: {
+        getContext: () => ({
+          chat: [message],
+          saveChat,
+          chatMetadata: {},
+          getRequestHeaders: () => ({}),
+          getCurrentChatId: () => 'chat-a - branch',
+        }),
+      },
+    });
+    expect(await deleteImageResult(0, 0, 'h', 'g1')).toBe('kept');
+    expect(historyEntries(readStore(message), 0, 'h', 0)).toEqual([]);
+    expect(saveChat).toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
