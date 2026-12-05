@@ -79,6 +79,17 @@ describe('分组挑段落', async () => {
     expect(focusImageCount(hint)).toBe(2);
     expect(passageTaskNote(hint)).toContain('恰好返回 2 项');
   });
+
+  it('每张单独的要求接在自己那行后面,别的张不受影响', () => {
+    const hint = passageGroupsHint([[p(1)], [], [p(5)]], ['红裙子\n特写', '没用的', '']);
+    const lines = hint.split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^第1张图只画正文.*这一张另外要求：红裙子；特写$/);
+    expect(lines[1]).not.toContain('另外要求');
+    expect(focusGroups(hint)).toEqual([['P1'], ['P5']]);
+    // 单张也行;要求里的 ⟦⟧ 去掉,免得被当成段落编号
+    expect(passageGroupsHint([[p(2)]], ['画⟦P9⟧那个'])).toBe(`${passageHint([p(2)])}这一张另外要求：画P9那个`);
+  });
 });
 
 describe('重新生成的张数 regenImageOptions', async () => {

@@ -24,4 +24,10 @@ describe('失败后带回上次挑的段落', () => {
     expect(restorablePick(last, '原文', false, ['P1'])).toEqual({ groups: [['P1']], extra: '雨天' });
     expect(restorablePick(last, '原文', false, ['P9'])).toBeUndefined();
   });
+
+  it('每张单独的要求跟着自己那组走', () => {
+    const withNotes = { ...last, notes: ['红裙', '下雨'] };
+    expect(restorablePick(withNotes, '原文', false, ['P5'])).toEqual({ groups: [['P5']], extra: '雨天', notes: ['下雨'] });
+    expect(restorablePick(withNotes, '原文', false, ['P1'])).toEqual({ groups: [['P1']], extra: '雨天', notes: ['红裙'] });
+  });
 });

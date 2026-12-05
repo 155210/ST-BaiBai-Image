@@ -28,16 +28,17 @@ const props = defineProps<{
   /** 再加图时:哪几段出过第几张 */
   drawn?: Record<string, number[]>;
   /** 上次没写成时带回来的分组与要求 */
-  initial?: { groups: string[][]; extra: string };
+  initial?: { groups: string[][]; extra: string; notes?: string[] };
   /** initial 是上次没写成带回来的,还是上次选了没生成、自动存下的 */
   initialKind?: 'failed' | 'draft';
 }>();
 
 const emit = defineEmits<{
-  (e: 'submit', groups: string[][], extra: string): void;
+  /** notes 与 groups 一一对应:每张单独的要求(没写是空串) */
+  (e: 'submit', groups: string[][], extra: string, notes: string[]): void;
   (e: 'auto', count: number): void;
   /** 选择一变就发:调用方存起来,下次打开接着选(全空 = 清掉存档) */
-  (e: 'save', groups: string[][], extra: string): void;
+  (e: 'save', groups: string[][], extra: string, notes: string[]): void;
   (e: 'close'): void;
 }>();
 
@@ -50,6 +51,20 @@ const countValid = computed(() => Number.isInteger(count.value) && count.value >
 const groups = ref<string[][]>(props.initial ? props.initial.groups.map(g => [...g]) : [[]]);
 const current = ref(0);
 const extra = ref(props.initial?.extra ?? '');
+/** 每张单独的要求,和 groups 一一对应;平时收着,点「✎ 这张单独的要求」才展开 */
+const notes = ref<string[]>(groups.value.map((_, i) => props.initial?.notes?.[i] ?? ''));
+const noteOpen = ref(false);
+const note = computed({
+  get: () => notes.value[current.value] ?? '',
+  set: (value: string) => {
+    notes.value = groups.value.map((_, i) => (i === current.value ? value : (notes.value[i] ?? '')));
+  },
+});
+const showNote = computed(() => noteOpen.value || !!note.value.trim());
+// 切到别的图:那张没写过就收起来,写过的照样显示
+watch(current, () => {
+  noteOpen.value = false;
+});
 
 /** 当前这组选中的段落;改选时从别的组里拿走同一段(一段只归一张) */
 const picked = computed({
@@ -72,17 +87,21 @@ const filled = computed(() => groups.value.filter(group => group.length));
 
 /** 带回来的选择还在用(点了「清空」就不再提示) */
 const restored = ref(!!props.initial);
-const canClear = computed(() => filled.value.length > 0 || !!extra.value.trim());
+const canClear = computed(() => filled.value.length > 0 || !!extra.value.trim() || notes.value.some(n => n.trim()));
 
 function clearAll(): void {
   groups.value = [[]];
+  notes.value = [''];
   current.value = 0;
   extra.value = '';
+  noteOpen.value = false;
   restored.value = false;
 }
 
 // 选了就存,不用手动保存;关掉、切后台被杀都还在,生成或点「清空」才清掉
-watch([groups, extra], () => emit('save', groups.value.map(group => [...group]), extra.value), { deep: true });
+watch([groups, extra, notes], () => emit('save', groups.value.map(group => [...group]), extra.value, groups.value.map((_, i) => notes.value[i] ?? '')), {
+  deep: true,
+});
 
 const strip = ref<HTMLElement | null>(null);
 
@@ -93,12 +112,14 @@ watch(current, () =>
 
 function addGroup(): void {
   if (!picked.value.length) return;
+  notes.value = [...groups.value.map((_, i) => notes.value[i] ?? ''), ''];
   groups.value = [...groups.value, []];
   current.value = groups.value.length - 1;
 }
 
 function removeGroup(): void {
   if (groups.value.length <= 1) return;
+  notes.value = groups.value.map((_, i) => notes.value[i] ?? '').filter((_, i) => i !== current.value);
   groups.value = groups.value.filter((_, i) => i !== current.value);
   current.value = Math.min(current.value, groups.value.length - 1);
 }
@@ -110,8 +131,16 @@ function submit(): void {
   }
   // 按正文顺序排,第 1 张就是最靠前的那组
   const order = props.passages.map(p => p.id);
-  const sorted = filled.value.map(group => [...group]).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
-  emit('submit', sorted, extra.value);
+  const sorted = groups.value
+    .map((group, i) => ({ group: [...group], note: notes.value[i] ?? '' }))
+    .filter(item => item.group.length)
+    .sort((a, b) => order.indexOf(a.group[0]) - order.indexOf(b.group[0]));
+  emit(
+    'submit',
+    sorted.map(item => item.group),
+    extra.value,
+    sorted.map(item => item.note),
+  );
 }
 
 watch(
@@ -173,7 +202,7 @@ onMounted(() => {
           :aria-selected="i === current"
           @click="current = i"
         >
-          图{{ i + 1 }}{{ group.length ? `·${group.length}段` : '' }}
+          图{{ i + 1 }}{{ group.length ? `·${group.length}段` : '' }}{{ notes[i]?.trim() ? '·✎' : '' }}
         </button>
       </div>
       <div class="bbi-passage-gen__actions">
@@ -186,13 +215,32 @@ onMounted(() => {
         >
           ＋ 再分一张
         </button>
+        <button
+          v-if="!showNote"
+          type="button"
+          class="bbi-passage-gen__group bbi-passage-gen__group--note"
+          title="只对这一张生效的要求，不写也行"
+          @click="noteOpen = true"
+        >
+          ✎ 图{{ current + 1 }}单独的要求
+        </button>
         <button v-if="groups.length > 1" type="button" class="bbi-passage-gen__group bbi-passage-gen__group--del" @click="removeGroup">
           删掉图{{ current + 1 }}
         </button>
       </div>
+      <label v-if="showNote" class="bbi-passage-gen__extra">
+        <span class="bbi-modal-label">图{{ current + 1 }}单独的要求（只管这一张，可留空）</span>
+        <BbiTextarea
+          v-model="note"
+          :rows="1"
+          :max-rows="3"
+          enterkeyhint="done"
+          :placeholder="`只对图${current + 1}生效，比如：她穿红裙子、特写脸部`"
+        />
+      </label>
       <PassageList v-model="picked" class="bbi-passage-gen__list" :passages="passages" :labels="labels" :marks="marks" :drawn="drawn" />
       <label class="bbi-passage-gen__extra">
-        <span class="bbi-modal-label">另外的要求(可留空)</span>
+        <span class="bbi-modal-label">{{ filled.length > 1 ? '每张都要的要求' : '另外的要求' }}(可留空)</span>
         <BbiTextarea
           v-model="extra"
           :rows="1"
@@ -288,6 +336,10 @@ onMounted(() => {
 .bbi-passage-gen__group:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+.bbi-passage-gen__group--note {
+  border-style: dashed;
 }
 
 .bbi-passage-gen__group--del {
