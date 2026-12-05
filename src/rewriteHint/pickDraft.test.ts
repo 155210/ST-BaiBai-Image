@@ -25,6 +25,15 @@ describe('挑段落保存半截选择', () => {
     expect(draftPick(draft, false, moved)).toEqual({ groups: [['P2', 'P4']], extra: '下雨' });
   });
 
+  it('每张单独的要求一起存,丢掉的组连要求一起丢', () => {
+    const draft = draftFrom(false, [['P1'], ['P2'], ['P3']], '', passages, 1, ['', '乙的要求', '丙的要求']);
+    expect(draft.notes).toEqual(['', '乙的要求', '丙的要求']);
+    const left = [{ id: 'P1', text: '甲' }, { id: 'P2', text: '丙' }];
+    expect(draftPick(draft, false, left)).toEqual({ groups: [['P1'], ['P2']], extra: '', notes: ['', '丙的要求'] });
+    // 没写单独要求就不存这项(和旧存档一样)
+    expect(draftFrom(false, [['P1']], '', passages, 1, ['  ']).notes).toBeUndefined();
+  });
+
   it('找不回的段落丢掉；一段都没有且没写要求就当没存', () => {
     const draft = draftFrom(false, [['P2']], '', passages);
     expect(draftPick(draft, false, [{ id: 'P1', text: '别的' }])).toBeUndefined();

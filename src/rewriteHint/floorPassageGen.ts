@@ -48,6 +48,7 @@ interface LastPick {
   regen: boolean;
   groups: string[][];
   extra: string;
+  notes?: string[];
   text: string;
 }
 const lastPicks = new Map<string, LastPick>();
@@ -63,10 +64,15 @@ export function restorablePick(
   text: string,
   regen: boolean,
   passageIds: string[],
-): { groups: string[][]; extra: string } | undefined {
+): { groups: string[][]; extra: string; notes?: string[] } | undefined {
   if (!last || last.regen !== regen || last.text !== text) return undefined;
-  const groups = last.groups.map(group => group.filter(id => passageIds.includes(id))).filter(group => group.length);
-  return groups.length ? { groups, extra: last.extra } : undefined;
+  const pairs = last.groups
+    .map((group, i) => ({ group: group.filter(id => passageIds.includes(id)), note: last.notes?.[i] ?? '' }))
+    .filter(pair => pair.group.length);
+  if (!pairs.length) return undefined;
+  const out: { groups: string[][]; extra: string; notes?: string[] } = { groups: pairs.map(p => p.group), extra: last.extra };
+  if (pairs.some(p => p.note.trim())) out.notes = pairs.map(p => p.note);
+  return out;
 }
 
 function setRunning(button: HTMLElement, running: boolean): void {
@@ -170,24 +176,24 @@ export function openPassageGenDialog(floor: number, handlers: DialogHandlers, ex
         configured: backendStatus().configured,
         closing,
         onClose: close,
-        onSubmit: (groups: string[][], extra: string) => {
+        onSubmit: (groups: string[][], extra: string, notes: string[] = []) => {
           if (closing) return;
           const chosen = groups.map(ids => passages.filter(p => ids.includes(p.id)));
-          // 段落那几行加用户另写的要求,都不限字数
-          const hint = [passageGroupsHint(chosen), normalizeRewriteHint(extra)].filter(s => s.trim()).join('\n');
+          // 段落那几行(每张单独的要求接在各自那行后面)加用户另写的共同要求,都不限字数
+          const hint = [passageGroupsHint(chosen, notes), normalizeRewriteHint(extra)].filter(s => s.trim()).join('\n');
           // 存档留到写成为止(下次打开时正文变了才作废):等 AI 的时候页面被杀也不丢
-          saveDraft(key, { ...draftFrom(regen, groups, extra, passages), sent: textMark(text) });
+          saveDraft(key, { ...draftFrom(regen, groups, extra, passages, Date.now(), notes), sent: textMark(text) });
           lastPicks.delete(key);
-          lastPicks.set(key, { regen, groups, extra, text });
+          lastPicks.set(key, { regen, groups, extra, notes, text });
           while (lastPicks.size > MAX_PICKS) lastPicks.delete(lastPicks.keys().next().value as string);
           settled = true;
           close();
           if (hint) handlers.onSubmit(hint);
         },
         // 选了就存;全清空了就删掉存档
-        onSave: (groups: string[][], extra: string) => {
+        onSave: (groups: string[][], extra: string, notes: string[] = []) => {
           if (closing) return;
-          if (groups.some(group => group.length) || extra.trim()) saveDraft(key, draftFrom(regen, groups, extra, passages));
+          if (groups.some(group => group.length) || extra.trim()) saveDraft(key, draftFrom(regen, groups, extra, passages, Date.now(), notes));
           else clearDraft(key);
         },
         onAuto: (count: number) => {

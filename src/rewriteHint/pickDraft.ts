@@ -16,6 +16,8 @@ export interface PickDraft {
   /** 每组挑的段落原文 */
   groups: string[][];
   extra: string;
+  /** 每组单独的要求,和 groups 一一对应;旧存档没有这项 */
+  notes?: string[];
   savedAt: number;
   /** 点了「生成」之后才有:当时这一楼正文的指纹(textMark)。见 draftStale */
   sent?: string;
@@ -67,14 +69,23 @@ export function draftStale(draft: PickDraft | undefined, text: string): boolean 
 }
 
 /** 段落编号 → 原文,存起来用。 */
-export function draftFrom(regen: boolean, groups: string[][], extra: string, passages: Passage[], now = Date.now()): PickDraft {
+export function draftFrom(
+  regen: boolean,
+  groups: string[][],
+  extra: string,
+  passages: Passage[],
+  now = Date.now(),
+  notes: string[] = [],
+): PickDraft {
   const text = new Map(passages.map(p => [p.id, p.text]));
-  return {
+  const draft: PickDraft = {
     regen,
     groups: groups.map(group => group.map(id => text.get(id)).filter((t): t is string => t !== undefined)),
     extra,
     savedAt: now,
   };
+  if (notes.some(note => note.trim())) draft.notes = groups.map((_, i) => notes[i] ?? '');
+  return draft;
 }
 
 /** 存的原文 → 现在的段落编号;一段都对不上(且没写要求)返回 undefined。 */
@@ -82,9 +93,11 @@ export function draftPick(
   draft: PickDraft | undefined,
   regen: boolean,
   passages: Passage[],
-): { groups: string[][]; extra: string } | undefined {
+): { groups: string[][]; extra: string; notes?: string[] } | undefined {
   if (!isDraft(draft) || draft.regen !== regen) return undefined;
   const used = new Set<string>();
+  const notes = Array.isArray(draft.notes) ? draft.notes.map(note => (typeof note === 'string' ? note : '')) : [];
+  const kept: string[] = [];
   const groups = draft.groups
     .map(group =>
       group
@@ -95,9 +108,15 @@ export function draftPick(
           return true;
         }),
     )
-    .filter(group => group.length);
+    .filter((group, i) => {
+      if (!group.length) return false;
+      kept.push(notes[i] ?? '');
+      return true;
+    });
   if (!groups.length && !draft.extra) return undefined;
-  return { groups: groups.length ? groups : [[]], extra: draft.extra };
+  const out: { groups: string[][]; extra: string; notes?: string[] } = { groups: groups.length ? groups : [[]], extra: draft.extra };
+  if (kept.some(note => note.trim())) out.notes = kept;
+  return out;
 }
 
 export function readDraft(key: string): PickDraft | undefined {

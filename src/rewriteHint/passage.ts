@@ -57,12 +57,26 @@ export function passageHint(picked: Passage[]): string {
 /** 「第 N 张图只画正文」:一次挑好几组、每组一张时的行首;只有一组时仍用 PASSAGE_HINT_PREFIX。 */
 const GROUP_LINE = /^(?:这张图|第\d+张图)只画正文/;
 
-/** 每组一行;只有一组时与 passageHint 一字不差(空组跳过)。 */
-export function passageGroupsHint(groups: Passage[][]): string {
-  const filled = groups.filter(group => group.length);
-  if (filled.length <= 1) return passageHint(filled[0] ?? []);
+/** 某一张单独的要求:收成一行(每组要求必须在同一行里),去掉会被当成段落编号的 ⟦⟧。 */
+export function groupNote(note: string | undefined): string {
+  return String(note ?? '')
+    .replace(/[⟦⟧]/g, '')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .join('；');
+}
+
+/**
+ * 每组一行;只有一组时与 passageHint 一字不差(空组跳过)。
+ * notes 与 groups 一一对应:某一张单独的要求接在那一张的行尾。
+ */
+export function passageGroupsHint(groups: Passage[][], notes: string[] = []): string {
+  const filled = groups.map((group, i) => ({ group, note: groupNote(notes[i]) })).filter(item => item.group.length);
+  const withNote = (line: string, note: string) => (note ? `${line}这一张另外要求：${note}` : line);
+  if (filled.length <= 1) return filled[0] ? withNote(passageHint(filled[0].group), filled[0].note) : '';
   return filled
-    .map((group, i) => passageHint(group).replace(PASSAGE_HINT_PREFIX, `第${i + 1}张图只画正文`))
+    .map(({ group, note }, i) => withNote(passageHint(group).replace(PASSAGE_HINT_PREFIX, `第${i + 1}张图只画正文`), note))
     .join('\n');
 }
 
