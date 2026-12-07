@@ -7,7 +7,7 @@ import ModalMask from '@/components/ModalMask.vue';
 
 import type { SlotItem } from './floorMultiRewrite';
 import { combineSlotEdits, type SlotEdit } from './multiRewrite';
-import { slotHasName, slotNameChips } from './slotFilter';
+import { slotHasName, slotNameChips, splitNames, toggleName } from './slotFilter';
 
 /**
  * 「一起改这层的图」弹窗(floorMultiRewrite.ts 命令式挂载,纪律同 PromptEditor:状态走 props/emit)。
@@ -30,14 +30,19 @@ const open = ref(false);
 const hints = ref<string[]>(props.items.map(() => ''));
 const common = ref('');
 const noNl = ref<boolean[]>(props.items.map(item => item.noNl));
-/** 按人物筛:只列出现了这个人的图,底下的共同要求也只改这几张。 */
+/** 按人物筛(可以选好几个人):只列出现了其中任何一个人的图,底下的共同要求也只改这几张。 */
 const who = ref('');
 const chips = computed(() => slotNameChips(props.items));
 const shown = computed(() => props.items.map(item => slotHasName(item, who.value)));
 const shownSeqs = computed(() => new Set(props.items.filter((_, i) => shown.value[i]).map(item => item.seq)));
-const filtering = computed(() => who.value.trim() !== '');
+const picked = computed(() => splitNames(who.value));
+const filtering = computed(() => picked.value.length > 0);
+const pickedLabel = computed(() => picked.value.join('、'));
+function isPicked(name: string): boolean {
+  return picked.value.some(n => n.toLowerCase() === name.trim().toLowerCase());
+}
 function pick(name: string): void {
-  who.value = who.value.trim() === name ? '' : name;
+  who.value = toggleName(who.value, name);
 }
 const filled = computed(() =>
   combineSlotEdits(
@@ -83,8 +88,8 @@ onBeforeUnmount(() => {
       <p class="bbi-multi-rewrite__tip">给要改的那几张写修改要求，留空的不动；每张都要改的写在最下面。几张一起只问一次 AI，改完一起重新出图，旧图留在卡片历史里。</p>
       <div class="bbi-multi-rewrite__filter">
         <label class="bbi-multi-rewrite__filter-row">
-          <span class="bbi-modal-label">只看出现了谁</span>
-          <input v-model="who" class="bbi-input" type="text" enterkeyhint="done" placeholder="填名字，留空看全部" />
+          <span class="bbi-modal-label">只看出现了谁（可以选好几个人）</span>
+          <input v-model="who" class="bbi-input" type="text" enterkeyhint="done" placeholder="点下面的名字，或填名字用顿号隔开；留空看全部" />
         </label>
         <div v-if="chips.length" class="bbi-multi-rewrite__chips">
           <button
@@ -92,14 +97,15 @@ onBeforeUnmount(() => {
             :key="name"
             type="button"
             class="bbi-seg"
-            :class="{ 'is-on': who.trim() === name }"
+            :class="{ 'is-on': isPicked(name) }"
+            :aria-pressed="isPicked(name)"
             @click="pick(name)"
           >
             {{ name }}
           </button>
         </div>
         <p v-if="filtering" class="bbi-multi-rewrite__filter-count">
-          {{ shownSeqs.size ? `有「${who.trim()}」的图：${shownSeqs.size} 张` : `没有图里出现「${who.trim()}」` }}
+          {{ shownSeqs.size ? `有「${pickedLabel}」${picked.length > 1 ? '其中任何一个' : ''}的图：${shownSeqs.size} 张` : `没有图里出现「${pickedLabel}」` }}
         </p>
       </div>
       <ul class="bbi-multi-rewrite__list">
@@ -131,7 +137,7 @@ onBeforeUnmount(() => {
           :rows="1"
           :max-rows="3"
           enterkeyhint="done"
-          :placeholder="filtering ? `只改上面筛出来的图，比如：${who.trim()}换成泳装` : '写了就每张都改，比如：都换成夜晚、加上下雨'"
+          :placeholder="filtering ? `只改上面筛出来的图，比如：${picked[0]}换成泳装` : '写了就每张都改，比如：都换成夜晚、加上下雨'"
         />
       </label>
       <footer class="bbi-modal-foot bbi-multi-rewrite__foot">
