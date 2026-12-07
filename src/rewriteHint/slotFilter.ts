@@ -29,10 +29,27 @@ export function slotNameChips(items: FilterableSlot[]): string[] {
   return [...count.values()].sort((a, b) => b.n - a.n).map(e => e.name);
 }
 
-/** 这张图里有没有这个人。没填名字 = 全都算。 */
+/** 筛选框里填的几个名字:用顿号或逗号隔开(不按空格切,英文名里有空格),去重。 */
+export function splitNames(query: string): string[] {
+  const out: string[] = [];
+  for (const name of query.split(/[、，,;；]+/).map(n => n.trim()).filter(Boolean)) {
+    if (!out.some(n => norm(n) === norm(name))) out.push(name);
+  }
+  return out;
+}
+
+/** 点人名快捷按钮:选上就加进框里,再点一下拿掉;框里手填的别的名字不动。 */
+export function toggleName(query: string, name: string): string {
+  const names = splitNames(query);
+  const left = names.filter(n => norm(n) !== norm(name));
+  return (left.length === names.length ? [...names, name] : left).join('、');
+}
+
+/** 这张图里有没有这几个人里的任何一个。没填名字 = 全都算。 */
 export function slotHasName(item: FilterableSlot, query: string): boolean {
-  const q = norm(query);
-  if (!q) return true;
-  if (item.names.some(name => norm(name).includes(q))) return true;
-  return (item.context?.passages ?? []).some(p => norm(p).includes(q));
+  const names = splitNames(query).map(norm);
+  if (!names.length) return true;
+  return names.some(
+    q => item.names.some(name => norm(name).includes(q)) || (item.context?.passages ?? []).some(p => norm(p).includes(q)),
+  );
 }
