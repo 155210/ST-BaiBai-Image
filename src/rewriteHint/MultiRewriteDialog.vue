@@ -24,6 +24,8 @@ const emit = defineEmits<{
   /** noNl:每张(按 items 顺序)出图时发不发自然语言 */
   (e: 'submit', edits: SlotEdit[], noNl: boolean[]): void;
   (e: 'close'): void;
+  /** 按画面放回原位:不重出图,只让 AI 看每张画的是哪段,挪回那段后面(reposition.ts) */
+  (e: 'reposition'): void;
 }>();
 
 const open = ref(false);
@@ -141,6 +143,15 @@ onBeforeUnmount(() => {
         />
       </label>
       <footer class="bbi-modal-foot bbi-multi-rewrite__foot">
+        <button
+          class="bbi-btn"
+          type="button"
+          :disabled="!configured"
+          title="图不重新出，只让 AI 看每张图画的是哪一段，把图挪回那段后面"
+          @click="emit('reposition')"
+        >
+          按画面放回原位
+        </button>
         <span class="bbi-multi-rewrite__spacer"></span>
         <button class="bbi-btn" type="button" @click="emit('close')">取消</button>
         <button

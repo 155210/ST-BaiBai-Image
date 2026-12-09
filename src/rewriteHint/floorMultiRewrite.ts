@@ -12,6 +12,7 @@ import { slotThumb } from './floorPassageGen';
 import MultiRewriteDialog from './MultiRewriteDialog.vue';
 import { setSlotNoNl, slotNoNl } from '@/nlSwitch/perSlot';
 import type { SlotEdit } from './multiRewrite';
+import { repositionFloor } from './reposition';
 import { textBeforeImage, type ImageContextText } from '@/imageContext/before';
 import { generatedSlotSeqs } from '@/bookImages/keep';
 
@@ -47,7 +48,12 @@ function setRunning(button: HTMLElement, running: boolean): void {
   button.classList.toggle('fa-spin', running);
 }
 
-function openDialog(floor: number, items: SlotItem[], onSubmit: (edits: SlotEdit[], noNl: boolean[]) => void): void {
+function openDialog(
+  floor: number,
+  items: SlotItem[],
+  onSubmit: (edits: SlotEdit[], noNl: boolean[]) => void,
+  onReposition: () => void,
+): void {
   const root = document.getElementById(HOST_ID)?.shadowRoot;
   if (!root) return;
   closeCurrent?.();
@@ -80,6 +86,11 @@ function openDialog(floor: number, items: SlotItem[], onSubmit: (edits: SlotEdit
           if (closing) return;
           close();
           onSubmit(edits, noNl);
+        },
+        onReposition: () => {
+          if (closing) return;
+          close();
+          onReposition();
         },
       }),
       container,
@@ -123,6 +134,21 @@ export function openMultiRewriteFor(floor: number, button?: HTMLElement, onDone?
     if (button) setRunning(button, true);
     void requestManySlotTags(floor, edits)
       .then(outcome => onDone?.(outcome))
+      .finally(() => button && setRunning(button, false));
+  }, () => {
+    if (button) setRunning(button, true);
+    toastr.info(`正在让 AI 看第 ${floor} 楼每张图画的是哪段…`, '柏宝绘');
+    void repositionFloor(floor)
+      .then(result => {
+        if (result.kind === 'done') {
+          toastr.success(
+            result.moved ? `第 ${floor} 楼挪了 ${result.moved} 张图回到画面所在的位置，图没有重新出` : `第 ${floor} 楼的 ${result.total} 张图本来就在对的位置`,
+            '柏宝绘',
+          );
+        } else if (result.kind === 'skipped') toastr.info(result.reason, '柏宝绘');
+        else toastr.error(`没放回原位：${result.reason}`, '柏宝绘');
+      })
+      .catch(error => toastr.error(`没放回原位：${error instanceof Error ? error.message : String(error)}`, '柏宝绘'))
       .finally(() => button && setRunning(button, false));
   });
 }
