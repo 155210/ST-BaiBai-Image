@@ -137,12 +137,13 @@ export function openMultiRewriteFor(floor: number, button?: HTMLElement, onDone?
       .finally(() => button && setRunning(button, false));
   }, () => {
     if (button) setRunning(button, true);
-    toastr.info(`正在让 AI 看第 ${floor} 楼每张图画的是哪段…`, '柏宝绘');
+    toastr.info(`正在把第 ${floor} 楼的图放回原位…`, '柏宝绘');
     void repositionFloor(floor)
       .then(result => {
         if (result.kind === 'done') {
+          const how = result.byAi ? `${result.byRecord} 张按出图时记下的段落放，${result.byAi} 张没记录、由 AI 判断` : '全部按出图时记下的段落放';
           toastr.success(
-            result.moved ? `第 ${floor} 楼挪了 ${result.moved} 张图回到画面所在的位置，图没有重新出` : `第 ${floor} 楼的 ${result.total} 张图本来就在对的位置`,
+            result.moved ? `第 ${floor} 楼挪了 ${result.moved} 张图回原位（${how}），图没有重新出` : `第 ${floor} 楼的 ${result.total} 张图本来就在对的位置（${how}）`,
             '柏宝绘',
           );
         } else if (result.kind === 'skipped') toastr.info(result.reason, '柏宝绘');

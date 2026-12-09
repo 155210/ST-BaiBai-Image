@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
           class="bbi-btn"
           type="button"
           :disabled="!configured"
-          title="图不重新出，只让 AI 看每张图画的是哪一段，把图挪回那段后面"
+          title="图不重新出，按出图时记下的段落（没记录的问 AI）把图挪回那段后面"
           @click="emit('reposition')"
         >
           按画面放回原位

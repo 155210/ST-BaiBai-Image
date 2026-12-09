@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const chat: Array<Record<string, any>> = [];
 vi.mock('@/st/context', () => ({ getContext: () => ({ chat, getCurrentChatId: () => 'c' }) }));
 
-import { commitFocusSources, drawnPassages, recordSlotSources, rememberFocusSources, SOURCES_KEY } from './sources';
+import { commitFocusSources, drawnPassages, recordedPassageIds, recordSlotSources, rememberFocusSources, SOURCES_KEY } from './sources';
 
 const T = (s: string) => `<bbi_image>${s}<size>portrait</size></bbi_image>`;
 const segs = ['第一段', '第二段', '第三段', '第四段'].map((text, i) => ({ id: `P${i + 1}`, text }));
@@ -15,6 +15,21 @@ beforeEach(() => {
 });
 
 describe('按段落记下每张图', () => {
+  it('放回原位用:图挪乱了也按提示词认出记下的段落', () => {
+    const images = [
+      { tag: '1girl, a', position: 'P2' },
+      { tag: '1girl, b', position: 'P4' },
+    ];
+    rememberFocusSources(0, images, segs, focus);
+    commitFocusSources(0, 0);
+    // 两张对调、位置全乱,还有一张没记录的
+    chat[0].mes = ['第一段', T('1girl, b'), '第二段', T('nobody'), '第三段', '第四段', T('1girl, a')].join('\n');
+    expect([...recordedPassageIds(0).entries()]).toEqual([
+      [0, ['P4']],
+      [2, ['P1', 'P2']],
+    ]);
+  });
+
   it('记在写回那一刻的提示词上;再加图时标回那几段', () => {
     const images = [
       { tag: '1girl, a', position: 'P2' },
