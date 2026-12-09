@@ -104,3 +104,24 @@ export function drawnPassages(floor: number): Record<string, number[]> {
   });
   return out;
 }
+
+/**
+ * 本楼(当前 swipe)每张图记下的出图段落:返回 序号(0 起)→ 段落 id 数组(按正文顺序)。
+ * 没记过、或那几段都对不上了的图不在结果里。「按画面放回原位」优先用它。
+ */
+export function recordedPassageIds(floor: number): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  const message = getContext()?.chat?.[floor];
+  if (!message?.mes) return out;
+  const bucket = (message.extra?.[SOURCES_KEY] as SourceStore | undefined)?.[String(message.swipe_id ?? 0)] ?? {};
+  const segments = prepareTargetText(stripImageTags(message.mes), settings.excludes.customStripTags).segments;
+  parseImageTags(message.mes).forEach((raw, seq) => {
+    const ids = (bucket[sourceKey(parseImageTagContent(raw))] ?? [])
+      .map(text => segments.findIndex(s => s.text === text))
+      .filter(i => i >= 0)
+      .sort((a, b) => a - b)
+      .map(i => segments[i].id);
+    if (ids.length) out.set(seq, ids);
+  });
+  return out;
+}

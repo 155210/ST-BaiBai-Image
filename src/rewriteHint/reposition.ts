@@ -11,11 +11,14 @@ import { parseImageTagContent, parseImageTags, stripImageTags } from '@/st/image
 import { getTagGenChannel, settings } from '@/state/settings';
 
 import { passageLine } from './move';
+import { recordedPassageIds } from './sources';
 
 /**
  * fork:「一起改这层的图」里的「按画面放回原位」——图不重出,只把位置乱了的图挪回它画的那段后面。
  *
- * 问一次 AI:给它本楼按段编号的正文和每张图的提示词,让它说每张该放在哪段后面;
+ * 每张图该放哪:先看出图时记下的段落(挑段落生图 / 再加图记的,「再加图」里标「出过第 N 张」的那份),
+ * 放到那几段的最后一段后面——这是准的;没记录的(比如自动写 tag 出的、提示词被改写过的)才问一次 AI,
+ * 给它按段编号的正文和这几张的提示词,让它说该放在哪段后面。
  * 然后在正文里把这些 tag 拿掉、插回那段的行尾。书内插图(epub 导入的)不动。
  *
  * 【图片不能丢】图片记录按 promptHash + slotSeq 认领,挪了位置序号会变:同一次写回里把
@@ -161,7 +164,7 @@ export function permuteMemo(memo: unknown, swipeId: number, perm: number[]): unk
 }
 
 export type RepositionResult =
-  | { kind: 'done'; total: number; moved: number }
+  | { kind: 'done'; total: number; moved: number; byRecord: number; byAi: number }
   | { kind: 'skipped'; reason: string }
   | { kind: 'failed'; reason: string };
 
@@ -183,10 +186,33 @@ export async function repositionFloor(floor: number): Promise<RepositionResult> 
   const stripTags = settings.excludes.customStripTags;
   const passages = prepareTargetText(stripImageTags(mes), stripTags).segments.map(s => ({ id: s.id, text: s.text }));
   if (!passages.length) return { kind: 'skipped', reason: '本楼正文没有段落' };
+  // 记下过出图段落的按记录放(那组的最后一段),剩下的才问 AI
+  const recorded = recordedPassageIds(floor);
+  const targets = new Map<number, string>();
+  for (const seq of seqs) {
+    const picked = recorded.get(seq);
+    if (picked?.length) targets.set(seq, picked[picked.length - 1]);
+  }
+  const ask = seqs.filter(seq => !targets.has(seq));
+  if (ask.length) {
+    const positions = await askPositions(floor, passages, ask.map(seq => tags[seq]));
+    if (typeof positions === 'string') return { kind: 'failed', reason: positions };
+    ask.forEach((seq, i) => targets.set(seq, positions[i]));
+  }
+  const byRecord = seqs.length - ask.length;
+  return writePositions(floor, chatId, swipeId, message, tags, targets, stripTags, byRecord, ask.length);
+}
+
+/** 问 AI 这几张图该放在哪段后面;失败返回原因。 */
+async function askPositions(
+  floor: number,
+  passages: Array<{ id: string; text: string }>,
+  rawTags: string[],
+): Promise<string[] | string> {
   const ids = passages.map(p => p.id);
   const messages = buildRepositionMessages(
     passages,
-    seqs.map(seq => tagSummary(tags[seq])),
+    rawTags.map(raw => tagSummary(raw)),
   );
   const channel = getTagGenChannel();
   const retries = Math.max(0, Math.floor(Number(settings.autoTag.retryCount) || 0));
@@ -195,7 +221,7 @@ export async function repositionFloor(floor: number): Promise<RepositionResult> 
   for (let attempt = 0; attempt <= retries && !positions; attempt++) {
     const parsed: { value: string[] | null } = { value: null };
     const validate = (raw: string) => {
-      parsed.value = parsePositions(raw, seqs.length, ids);
+      parsed.value = parsePositions(raw, rawTags.length, ids);
     };
     const source = `按画面放回原位(第 ${floor} 楼${retries > 0 ? ` · 第 ${attempt + 1} 次` : ''})`;
     try {
@@ -206,9 +232,20 @@ export async function repositionFloor(floor: number): Promise<RepositionResult> 
       lastError = error instanceof Error ? error.message : String(error);
     }
   }
-  if (!positions) return { kind: 'failed', reason: lastError || 'AI 没给出位置' };
-  const targets = new Map(seqs.map((seq, i) => [seq, positions[i]]));
+  return positions ?? (lastError || 'AI 没给出位置');
+}
 
+async function writePositions(
+  floor: number,
+  chatId: string,
+  swipeId: number,
+  message: NonNullable<ReturnType<typeof getContext>>['chat'][number],
+  tags: string[],
+  targets: Map<number, string>,
+  stripTags: string[],
+  byRecord: number,
+  byAi: number,
+): Promise<RepositionResult> {
   let perm: number[] | null = null;
   const result = await applyMessageText(
     floor,
@@ -241,5 +278,5 @@ export async function repositionFloor(floor: number): Promise<RepositionResult> 
     saved.extra = { ...saved.extra, [PROMPT_MEMO_KEY]: permuteMemo(saved.extra[PROMPT_MEMO_KEY], swipeId, finalPerm) };
     await getContext()?.saveChat?.().catch(() => {});
   }
-  return { kind: 'done', total: seqs.length, moved: finalPerm.filter((to, from) => to !== from).length };
+  return { kind: 'done', total: targets.size, moved: finalPerm.filter((to, from) => to !== from).length, byRecord, byAi };
 }
