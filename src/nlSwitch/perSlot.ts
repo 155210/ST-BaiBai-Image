@@ -55,3 +55,11 @@ export function setSlotNoNl(at: SlotRef, on: boolean): void {
 export function nlForSlot<T extends SlotRef & { nl: string; characters: { name: string; tag: string; nl: string }[] }>(job: T): T {
   return slotNoNl(job) ? nlForSend(false, job) : job;
 }
+
+/** 本楼的图挪了位置(按画面放回原位):「不发自然语言」跟着图走。perm[旧序号] = 新序号。 */
+export function remapSlotNoNl(at: Omit<SlotRef, 'seq'>, perm: number[]): void {
+  const keys = load();
+  const moved = new Map(perm.map((to, from) => [keyOf({ ...at, seq: from }), keyOf({ ...at, seq: to })]));
+  if (!keys.some(k => moved.has(k))) return;
+  store(keys.map(k => moved.get(k) ?? k));
+}
