@@ -297,7 +297,8 @@ export function addFocusedTags(
   if (store !== original) pending = { floor: at.floor, store };
   commitFocusSources(at.floor, at.swipeId);
   addedMarks = seqs.map(seq => ({ ...at, seq }));
-  for (const seq of seqs) markForAutoGenerate(at.chatId, at.floor, at.swipeId, seq, 'force');
+  // 关了「自动生成图片」就只写 tag,在卡片上手动出(和挑段落生图、自动写 tag 一样)
+  if (settings.autoTag.autoGenerate) for (const seq of seqs) markForAutoGenerate(at.chatId, at.floor, at.swipeId, seq, 'force');
   return text;
 }
 

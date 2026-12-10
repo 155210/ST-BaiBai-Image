@@ -6,6 +6,7 @@ import Icon from '@/components/Icon.vue';
 import ModalMask from '@/components/ModalMask.vue';
 
 import PassageList from './PassageList.vue';
+import { settings } from '@/state/settings';
 import type { ImageMarks } from './floorPassageGen';
 import type { Passage } from './passage';
 
@@ -43,6 +44,8 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(false);
+/** 写完 tag 出不出图跟设置里「自动生成图片」走 */
+const autoGenerate = computed(() => settings.autoTag.autoGenerate);
 const regen = computed(() => props.regenMax !== undefined);
 /** 重新生成默认不指定段落(和原来点「重新生成」一样由 AI 挑) */
 const mode = ref<'auto' | 'pick'>(props.regenMax !== undefined && !props.initial ? 'auto' : 'pick');
@@ -184,7 +187,7 @@ onMounted(() => {
       </label>
       <template v-else>
       <p class="bbi-passage-gen__tip">
-        点选要画的段落（可多选）就是一张图；想多出几张，点「＋ 再分一张」接着挑下一组。几张一起只问一次 AI，写完直接出图。
+        点选要画的段落（可多选）就是一张图；想多出几张，点「＋ 再分一张」接着挑下一组。几张一起只问一次 AI，{{ autoGenerate ? '写完直接出图。' : '写完只写提示词（「自动生成图片」关着），到卡片上点生成再出图。' }}
         <template v-if="existing && !regen">本楼已有 {{ existing }} 张图（列表里标了各插在哪段后面；按段落出的会在那几段上标「出过第 N 张」），新图会放在各自段落后面，原来的图不动。</template>
       </p>
       <p v-if="restored && initial && initialKind !== 'draft'" class="bbi-passage-gen__tip bbi-passage-gen__restored">上次没写成，已带上上次选的 {{ initial.groups.length }} 组段落和要求，可以直接再发。</p>

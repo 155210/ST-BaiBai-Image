@@ -119,10 +119,10 @@
 | src/floor/actionButton.ts | import { chooseRegen } from '@/rewriteHint/floorPassageGen'; | 同上：引入弹窗 | 重新生成可选段落 |
 | src/floor/actionButton.ts | // fork:重新生成可以指定段落或定最多几张 | 同上：原来的确认窗换成选择弹窗 | 重新生成可选段落 |
 | src/autoTag/runner.ts | // fork:挑段落几组就几张 | 一次挑几组段落、每组一张，只调一次 AI | 一次挑几组 |
+| src/autoTag/runner.ts | // fork:挑段落也听自动生成图片开关 | 挑段落生图写完 tag，关了「自动生成图片」就不自动出图 | 挑段落听开关 |
 | src/autoTag/runner.ts | focus?: string; | 运行选项：只为用户点选的段落画 1 张 | 挑一段生图 |
 | src/autoTag/runner.ts | // fork:挑一段生图同样恰好 1 张 | 同上：恰好 1 张 | 挑一段生图 |
 | src/autoTag/runner.ts | opts.focus ? passageTaskNote(opts.focus) : '' | 同上：任务备注 | 挑一段生图 |
-| src/autoTag/runner.ts | !!opts.focus); | 同上：写完直接出图 | 挑一段生图 |
 | src/autoTag/runner.ts | opts.focus ? 'force' : undefined | 同上：出图标记用 force | 挑一段生图 |
 | src/autoTag/runner.ts | export async function requestFocusedTags | 同上：入口 | 挑一段生图 |
 | src/index.ts | bindPassageGenButtons(); | 楼层上的「挑一段生图」按钮 | 挑一段生图 |

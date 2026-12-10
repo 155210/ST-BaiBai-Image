@@ -548,7 +548,7 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
     // 单槽重写是用户在卡片上的显式意图(同提示词编辑弹窗的「应用并重新生成」),
     // 不受 autoTag.autoGenerate 开关约束,一律 force 出图。
     const markSwipeId = message.swipe_id ?? 0;
-    const marked = plan.images.length > 0 && !opts.quiet && !opts.add && (settings.autoTag.autoGenerate || !!slot || !!opts.focus);
+    const marked = plan.images.length > 0 && !opts.quiet && !opts.add && (settings.autoTag.autoGenerate || !!slot); // fork:挑段落也听自动生成图片开关
     if (marked) {
       if (slot) {
         for (const seq of slotSeqs(slot)) markForAutoGenerate(chatId, floor, markSwipeId, seq, 'force'); // fork:一起改几张都要重出
