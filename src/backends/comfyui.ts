@@ -28,6 +28,17 @@ export interface ComfyImageResult {
 }
 
 const SUPPORTED_PLACEHOLDERS = new Set(['prompt', 'negative_prompt', 'seed', 'nl', 'width', 'height']);
+/**
+ * ComfyUI 保存节点自己认的文件名占位符(filename_prefix 里的日期时间):不是给我们填的,原样放行。
+ * 其余不认识的仍然报错——多半是把 %prompt% 之类拼错了,静默放行只会出一张不对的图。
+ */
+export const COMFY_NATIVE_PLACEHOLDERS = new Set(['year', 'month', 'day', 'hour', 'minute', 'second']);
+
+/** 工作流里有没有我们不认识、ComfyUI 自己也不认的占位符。 */
+export function unsupportedPlaceholders(names: Iterable<string>): string[] {
+  return [...names].filter(name => !SUPPORTED_PLACEHOLDERS.has(name) && !COMFY_NATIVE_PLACEHOLDERS.has(name));
+}
+
 const PLACEHOLDER_PATTERN = /%([a-z][a-z0-9_]*)%/g;
 const SERVER_BASE = '/api/sd/comfy';
 const POLL_INTERVAL_MS = 500;
@@ -130,7 +141,7 @@ export function renderWorkflowTemplate(template: string, values: ComfyTemplateVa
   const found = new Set<string>();
   collectPlaceholders(workflow, found);
 
-  const unsupported = [...found].filter(name => !SUPPORTED_PLACEHOLDERS.has(name));
+  const unsupported = unsupportedPlaceholders(found);
   if (unsupported.length) throw new ComfyUIError(`工作流含暂不支持的占位符：${unsupported.map(x => `%${x}%`).join('、')}`);
   if (!found.has('prompt')) throw new ComfyUIError('工作流中缺少 %prompt% 占位符');
 
@@ -215,16 +226,23 @@ interface ComfyOutputFile {
 
 function findOutputFile(item: unknown): ComfyOutputFile | null {
   if (!isObject(item) || !isObject(item.outputs)) return null;
+  // 工作流里常常既有中间预览(PreviewImage,type=temp)又有最终保存(SaveImage,type=output):
+  // 先找保存节点的图,没有才退回第一张预览,免得拿到放大 / 修脸之前的中间图。
+  let fallback: ComfyOutputFile | null = null;
   for (const output of Object.values(item.outputs)) {
     if (!isObject(output)) continue;
     for (const key of ['images', 'gifs']) {
       const files = output[key];
       if (!Array.isArray(files)) continue;
-      const file = files.find(x => isObject(x) && typeof x.filename === 'string');
-      if (file) return file as unknown as ComfyOutputFile;
+      for (const x of files) {
+        if (!isObject(x) || typeof x.filename !== 'string') continue;
+        const file = x as unknown as ComfyOutputFile;
+        if (file.type === 'output') return file;
+        fallback ??= file;
+      }
     }
   }
-  return null;
+  return fallback;
 }
 
 function executionError(item: unknown): string | null {
@@ -435,7 +453,11 @@ async function pollDirectResult(
     // 一旦观察到自己在执行就不再查队列:位置信息已无意义,省掉每轮一次请求
     let watchQueue = !!hooks?.onQueue;
     while (!file) {
-      if (Date.now() - startedAt > POLL_TIMEOUT_MS) throw new ComfyUIError('等待 ComfyUI 结果超时（10 分钟）');
+      if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
+        // 不等了就把任务也撤掉:否则它还占着队列,之后照样跑一遍,结果没人收
+        void cancelPrompt(conn, promptId);
+        throw new ComfyUIError('等待 ComfyUI 结果超时（10 分钟）');
+      }
       const historyResponse = await fetch(endpoint(conn.url, `history/${encodeURIComponent(promptId)}`), { signal });
       if (!historyResponse.ok) throw await responseError(historyResponse, '读取 ComfyUI 任务状态失败');
       const history = (await historyResponse.json()) as JsonObject;

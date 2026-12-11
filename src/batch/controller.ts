@@ -4,7 +4,7 @@ import { backendStatus } from '@/generate';
 import { cancelFloorTags, requestFloorTags } from '@/autoTag/runner';
 import { cancelCurrentImage, pendingImageSeqs, runImageFloor, type ImageMode } from '@/batch/imageFloor';
 import { notifyDone } from '@/batch/notify';
-import { clearJob, createJob, loadJob, saveJob, type BatchJob, type BatchKind } from '@/batch/jobStore';
+import { clearJob, createJob, loadJob, realignFloors, saveJob, type BatchJob, type BatchKind } from '@/batch/jobStore';
 import { DEFAULT_LOOP_OPTIONS, runBatchLoop } from '@/batch/loop';
 import { saveAndVerify } from '@/batch/verifySaved';
 import { isFreeOnlyBlock } from '@/naiQuota/tag';
@@ -116,6 +116,7 @@ export function refreshBatchJobs(): void {
 /** 开跑前的阻断原因;能跑返回空串。 */
 export function batchBlocker(kind: BatchKind): string {
   if (batchState.running) return `${LABEL[batchState.running]}正在跑，先等它跑完或停止`;
+  if (batchState.verifying) return '上一轮还在核对保存，稍等一下再开';
   if (!settings.enabled) return '柏宝绘已停用，请先在设置里开启';
   if (!currentChatId()) return '先打开一个聊天';
   if (kind === 'tag' && isCurrentChatExcluded()) return '这个角色在排除名单里，不生成生图 tag';
@@ -192,6 +193,15 @@ async function run(job: BatchJob, gapMs: number): Promise<void> {
   batchState.verifyNote[kind] = '';
   batchState.unsaved[kind] = [];
   void holdWakeLock();
+  // 楼号是绝对位置:暂停期间(或跑的过程中)删过楼、插过楼,剩下的楼按 send_date 重新对号
+  const realign = (): void => {
+    const { moved, lost } = realignFloors(job, getContext()?.chat ?? []);
+    if (moved || lost) {
+      log(`聊天里的楼层有增删：${moved} 楼已按新楼号接着跑${lost ? `，${lost} 楼找不到了（跳过）` : ''}`);
+      saveJob(job);
+    }
+  };
+  if (currentChatId() === job.chatId) realign();
   try {
     await runBatchLoop(
       job,
@@ -222,6 +232,7 @@ async function run(job: BatchJob, gapMs: number): Promise<void> {
         sleep,
         persist: saveJob,
         onProgress: (current, floor, outcome) => {
+          if (currentChatId() === job.chatId) realign();
           batchState.jobs[kind] = { ...current };
           if (outcome?.kind === 'failed') log(`第 ${floor} 楼失败：${outcome.reason ?? '没有写入'}`);
         },
@@ -308,10 +319,16 @@ export interface StartOptions {
   thenImages?: boolean;
 }
 
+function stampFloors(job: BatchJob): void {
+  const chat = getContext()?.chat ?? [];
+  job.stamps = job.floors.map(floor => chat[floor]?.send_date ?? '');
+}
+
 /** 按楼号开一个新任务(会覆盖本聊天同种类的旧记录)。 */
 export function startBatch(kind: BatchKind, floors: number[], gapMs: number, options: StartOptions = {}): void {
   if (batchBlocker(kind)) return;
   const job = createJob(kind, currentChatId(), floors, options.mode ?? 'all');
+  stampFloors(job);
   if (kind === 'tag' && options.thenImages) job.thenImages = true;
   saveJob(job);
   log(`${LABEL[kind]}开始：共 ${floors.length} 楼`);
@@ -338,6 +355,7 @@ export function retryFailed(kind: BatchKind, gapMs: number): void {
     old.fails.map(item => item.floor).sort((a, b) => a - b),
     old.mode ?? 'all',
   );
+  stampFloors(job);
   if (old.thenImages) job.thenImages = true;
   saveJob(job);
   log(`${LABEL[kind]}：重试失败的 ${job.floors.length} 楼`);

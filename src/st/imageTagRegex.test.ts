@@ -466,6 +466,23 @@ describe('managed bbi image-tag regex registration', () => {  it('registers both
       placement: [1, 2, 3],
       replaceString: SLOT_DIV,
     });
-    expect(saveSettingsDebounced).toHaveBeenCalledTimes(2);
+    // 第二次内容没变:不再存盘
+    expect(saveSettingsDebounced).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('hasBrokenImageTag', () => {
+  it('成对的完整标签不算残缺', async () => {
+    const { hasBrokenImageTag } = await import('@/st/imageTagRegex');
+    expect(hasBrokenImageTag('正文\n<bbi_image>1girl</bbi_image>\n后文<bbi_image>2</bbi_image>')).toBe(false);
+    expect(hasBrokenImageTag('没有标签')).toBe(false);
+  });
+
+  it('空标签、落单的开 / 闭标签算残缺', async () => {
+    const { hasBrokenImageTag, parseImageTags } = await import('@/st/imageTagRegex');
+    expect(hasBrokenImageTag('a<bbi_image></bbi_image>b')).toBe(true);
+    expect(hasBrokenImageTag('a<bbi_image>半截\n正文\n<bbi_image>x</bbi_image>')).toBe(true);
+    expect(hasBrokenImageTag('a</bbi_image>b')).toBe(true);
+    expect(parseImageTags(undefined as unknown as string)).toEqual([]);
   });
 });

@@ -195,7 +195,7 @@ export const NAI_SUBSCRIPTION_URLS = [
   'https://api.novelai.net/user/subscription',
 ] as const;
 
-async function fetchSubscription(nai: Pick<NaiSettings, 'key'>, signal?: AbortSignal): Promise<unknown> {
+export async function fetchSubscription(nai: Pick<NaiSettings, 'key'>, signal?: AbortSignal): Promise<unknown> {
   const headers = { Authorization: `Bearer ${nai.key.trim()}` };
   let firstError: unknown = null;
   for (const url of NAI_SUBSCRIPTION_URLS) {

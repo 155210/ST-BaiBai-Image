@@ -3,8 +3,7 @@ import { prepareTargetText } from '@/autoTag/clean';
 import { isBookImageTag } from '@/bookImages/keep';
 import { getGenRecord, slotKey } from '@/floor/genState';
 import { BBI_IMAGE_EXTRA_KEY, type BbiImageStore } from '@/floor/storage';
-import { remapSlotNoNl } from '@/nlSwitch/perSlot';
-import { PROMPT_MEMO_KEY } from '@/promptVersions/versions';
+import { applySeqPerm, permuteMemo } from './seqStates';
 import { getContext } from '@/st/context';
 import { applyMessageText } from '@/st/messageEdit';
 import { parseImageTagContent, parseImageTags, stripImageTags } from '@/st/imageTagRegex';
@@ -154,15 +153,6 @@ export function permuteStore(store: BbiImageStore | undefined, swipeId: number, 
   return { ...store, [String(swipeId)]: next };
 }
 
-/** 提示词历史(按序号记的那份)跟着挪。 */
-export function permuteMemo(memo: unknown, swipeId: number, perm: number[]): unknown {
-  const bucket = (memo as Record<string, Record<string, unknown>> | undefined)?.[String(swipeId)];
-  if (!memo || typeof memo !== 'object' || !bucket) return memo;
-  const next: Record<string, unknown> = {};
-  for (const [seq, list] of Object.entries(bucket)) next[String(perm[Number(seq)] ?? seq)] = list;
-  return { ...(memo as Record<string, unknown>), [String(swipeId)]: next };
-}
-
 export type RepositionResult =
   | { kind: 'done'; total: number; moved: number; byRecord: number; byAi: number }
   | { kind: 'skipped'; reason: string }
@@ -272,11 +262,8 @@ async function writePositions(
     return { kind: 'failed', reason: result === 'build-failed' ? '正文中途被改了或段落对不上，没有挪' : `没保存上（${result}）` };
   }
   const finalPerm: number[] = perm;
-  remapSlotNoNl({ chatId, messageId: floor, swipeId }, finalPerm);
-  const saved = getContext()?.chat?.[floor];
-  if (saved?.extra?.[PROMPT_MEMO_KEY]) {
-    saved.extra = { ...saved.extra, [PROMPT_MEMO_KEY]: permuteMemo(saved.extra[PROMPT_MEMO_KEY], swipeId, finalPerm) };
-    await getContext()?.saveChat?.().catch(() => {});
-  }
+  await applySeqPerm({ chatId, floor, swipeId }, finalPerm);
   return { kind: 'done', total: targets.size, moved: finalPerm.filter((to, from) => to !== from).length, byRecord, byAi };
 }
+
+export { permuteMemo };

@@ -7,6 +7,7 @@ import { effectiveOrientation, type Orientation } from '@/backends/size';
 import Icon from '@/components/Icon.vue';
 import { backendStatus } from '@/generate';
 import { consumeAutoGenerate, shouldAutoGenerate } from '@/floor/autoGenerate';
+import { isBookImageTag } from '@/bookImages/keep';
 import { isCollapsed, setCollapsed } from '@/floor/collapseState';
 import { imageDownloadFileName, saveImageFile } from '@/floor/download';
 import { cancelGen, getGenRecord, reconcileGen, slotKey } from '@/floor/genState';
@@ -377,6 +378,8 @@ onMounted(() => {
   if (!props.chatId) return;
   const mode = consumeAutoGenerate(props.chatId, props.messageId, props.swipeId, props.seq);
   if (!mode) return;
+  // 书内插图(别的插件放的「插图N」)不是柏宝绘的提示词,任何标记都不替它出图
+  if (isBookImageTag(props.tag)) return;
   if (!shouldAutoGenerate(mode, phase.value)) return;
   if (!configured.value) return;
   void generate();

@@ -1,5 +1,6 @@
 import type { PositionedCharOp } from '@/autoTag/charAnchors';
 import { getContext } from '@/st/context';
+import { saveChatSurely } from '@/st/saveChat';
 import {
   BBI_CHAR_EXTRA_KEY,
   makeCharTagFloorDelta,
@@ -45,6 +46,6 @@ export async function saveNewChars(floor: number, swipe: number, ops: CharTagAut
   const delta = makeCharTagFloorDelta(mergeFloorOps(readCharTagFloorDelta(message), swipe, ops), swipe);
   message.extra = { ...(message.extra ?? {}), [BBI_CHAR_EXTRA_KEY]: delta };
   recomputeCharTags();
-  await ctx.saveChat();
+  await saveChatSurely(ctx);
   toastr.info(`已把 ${ops.map(op => op.name).join('、')} 加进本聊天的角色库`, '柏宝绘');
 }

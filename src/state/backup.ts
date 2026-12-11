@@ -1,3 +1,4 @@
+import { syncUiFromSettings } from '@/state/ui';
 import { loadVibeData, saveVibeFiles } from '@/backends/vibeStore';
 import { exportDailyStats, importDailyStats } from '@/naiQuota/daily';
 import { globalCharTagLib, replaceGlobalCharTags } from '@/state/globalCharTags';
@@ -139,6 +140,7 @@ export async function applyBackup(backup: SettingsBackup): Promise<ImportReport>
   }
 
   replaceSettings(next);
+  syncUiFromSettings(); // 界面偏好(主题、导航、悬浮球)有一份镜像,跟着换
   const characters = replaceGlobalCharTags(backup.globalCharacters);
   const statDays = backup.dailyGenStats ? importDailyStats(backup.dailyGenStats) : 0;
   return { characters, vibes: restored, failedVibes, statDays };

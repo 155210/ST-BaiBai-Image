@@ -55,3 +55,32 @@ describe('batch job store', () => {
     expect(loadJob('tag', 'a')).toBeNull();
   });
 });
+
+describe('realignFloors', () => {
+  const chat = (dates: string[]) => dates.map(send_date => ({ send_date }));
+
+  it('前面删了一楼:剩下的楼号跟着前移,已经跑过的不动', async () => {
+    const { createJob, realignFloors } = await import('@/batch/jobStore');
+    const job = createJob('tag', 'c', [1, 3, 4]);
+    job.stamps = ['b', 'd', 'e'];
+    job.cursor = 1;
+    // 原来 a b c d e,删掉 a
+    expect(realignFloors(job, chat(['b', 'c', 'd', 'e']))).toEqual({ moved: 2, lost: 0 });
+    expect(job.floors).toEqual([1, 2, 3]);
+  });
+
+  it('要跑的楼被删了:记成 -1', async () => {
+    const { createJob, realignFloors } = await import('@/batch/jobStore');
+    const job = createJob('tag', 'c', [0, 2]);
+    job.stamps = ['a', 'c'];
+    expect(realignFloors(job, chat(['a', 'b']))).toEqual({ moved: 0, lost: 1 });
+    expect(job.floors).toEqual([0, -1]);
+  });
+
+  it('旧记录没有时间戳:不动', async () => {
+    const { createJob, realignFloors } = await import('@/batch/jobStore');
+    const job = createJob('tag', 'c', [5]);
+    expect(realignFloors(job, chat(['a']))).toEqual({ moved: 0, lost: 0 });
+    expect(job.floors).toEqual([5]);
+  });
+});

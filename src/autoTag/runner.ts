@@ -13,9 +13,10 @@ import { buildSlotTaskNote } from '@/autoTag/slotPlan';
 import { withRewriteHint } from '@/rewriteHint/hint';
 import { focusImageCount, passageTaskNote, regenImageOptions } from '@/rewriteHint/passage';
 import { pinFocusPosition, placeSlotTag, slotExtraUpdate } from '@/rewriteHint/move';
-import { addFocusedTags, dropAddedMark, waitFloorIdle } from '@/rewriteHint/move';
+import { addFocusedTags, dropAddedMark, settleSeqStates, waitFloorIdle } from '@/rewriteHint/move';
 import { commitFocusSources, rememberFocusSources } from '@/rewriteHint/sources';
-import { newCharsOnly, saveNewChars } from '@/newChars/slotNewChars';
+import { snapshotSources } from '@/rewriteHint/sources'; // 写回没成时还原段落记录
+import { mergeFloorOps, newCharsOnly, saveNewChars } from '@/newChars/slotNewChars';
 import { manySlotTaskNote, normalizeSlotEdits, replaceManySlots, slotSeqs, type SlotEdit } from '@/rewriteHint/multiRewrite';
 import { withSlotPositions } from '@/rewriteHint/slotPosition';
 import {
@@ -41,7 +42,7 @@ import {
   markForAutoGenerate,
 } from '@/floor/autoGenerate';
 import { applyMessageText, type ApplyMessageResult } from '@/st/messageEdit';
-import { fixBookSlots, keepBookTags } from '@/bookImages/keep'; // fork:重新生成时书内插图不跟着删
+import { fixBookSlots, generatedSlotSeqs, keepBookTags } from '@/bookImages/keep'; // fork:重新生成时书内插图不跟着删
 import { getContext, isAiStoryMessage, type STMessage } from '@/st/context';
 import {
   hasImageTagTrace,
@@ -320,7 +321,12 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
   });
 
   const runKey = `${chatId}\u0000${floor}`;
-  running.get(runKey)?.abort();
+  const previous = running.get(runKey);
+  if (previous) {
+    previous.abort();
+    // 每楼一把锁:同一楼后来的请求会顶掉前一个。手动点的要说一声,不然前一张就是「点了没反应」
+    if (opts.manual && !opts.quiet) toastr.info('这一楼上一个还没写完的提示词请求已停掉，改跑这一次', '柏宝绘');
+  }
   const controller = new AbortController();
   running.set(runKey, controller);
 
@@ -328,7 +334,10 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
     const memory = readBookMemory(floor, context.chat[floor]?.mes ?? '', context.name1);
     // 单槽重写:库文本要包含本楼已落档的增量(首次全量分析建的档),否则 AI 会把
     // 已建档角色当新人重写。charTagsBeforeFloor(floor + 1) 正好含本楼(swipe 匹配时生效)。
-    const entriesBefore = slot || opts.add ? charTagsBeforeFloor(floor + 1) : charTagsBeforeFloor(floor);
+    // 指定段落的重新生成也算「增量」:模型只看选中的那几段,整体替换本楼的角色记录会把
+    // 首次在这一楼建档、这次没被画到的人从角色库里冲掉。
+    const keepFloorChars = !!(slot || opts.add || (opts.replace && opts.focus));
+    const entriesBefore = keepFloorChars ? charTagsBeforeFloor(floor + 1) : charTagsBeforeFloor(floor);
     // 锁定名(全局库 ⊖ 本聊天基线):AI 的 changes 对这些名字一律无效,库文本里带 [locked] 标记
     const lockedNames = lockedCharTagNames();
     // 纯本地渲染:建档由主请求在同一次输出里完成(changes 的 field="new")
@@ -456,7 +465,7 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
 
     // 单槽重写不落 changes:首次全量分析已为整楼建过档,这里再应用一次只会产生
     // 重复的建档/变更记录;库文本已含本楼增量(见上面 entriesBefore),AI 照抄即可。
-    const planOps = slot || opts.add ? newCharsOnly(planChangeOps(plan), entriesBefore) : planChangeOps(plan); // fork:重写/加图也收库里没有的新角色
+    const planOps = keepFloorChars ? newCharsOnly(planChangeOps(plan), entriesBefore) : planChangeOps(plan); // fork:重写/加图也收库里没有的新角色
     // 锁定角色(全局库)不接受 AI changes:丢弃,不写入楼层、不参与 @替换。
     // 重放侧 applyCharTagOps 也会按锁定名再拦一次(旧消息里可能已存这类 ops)。
     const effectiveOps = lockedNames.size
@@ -552,16 +561,21 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
     if (marked) {
       if (slot) {
         for (const seq of slotSeqs(slot)) markForAutoGenerate(chatId, floor, markSwipeId, seq, 'force'); // fork:一起改几张都要重出
-      } else {
-        for (let seq = 0; seq < plan.images.length; seq++) {
-          markForAutoGenerate(chatId, floor, markSwipeId, seq, opts.focus ? 'force' : undefined); // fork:挑一段生图是显式意图
-        }
       }
+      // 整楼写 tag 的标记在 buildNext 里挂(markNewTags):书内插图放回原位后新 tag 的序号才定得下来
     }
+    const markNewTags = (text: string | null): string | null => {
+      if (text === null || !marked || slot) return text;
+      for (const seq of generatedSlotSeqs(text)) {
+        markForAutoGenerate(chatId, floor, markSwipeId, seq, opts.focus ? 'force' : undefined); // fork:挑一段生图是显式意图
+      }
+      return text;
+    };
     // 正文在 buildNext 里基于「落盘那一刻的真实正文」现算:分析期间别的插件对正文的修改
     // (翻译/润色/追加状态栏/改写句子)全部保留,tag 按叙事行重新定位后照常注入。
     let rebaseNote = '';
     if (opts.add) await waitFloorIdle(floor); // fork:加图等本楼正在出的图收尾再插
+    const undoSources = snapshotSources(floor); // 写回没成就把段落记录还原
     const result = await applyMessageText(
       floor,
       currentText => {
@@ -590,7 +604,7 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
         );
         if (!rebased) return null;
         rebaseNote = describeRebase(rebased.report);
-        return keepBooks(injectImageTags(base, rebased.images));
+        return markNewTags(keepBooks(injectImageTags(base, rebased.images)));
       },
       chatId,
       swipeId,
@@ -600,12 +614,17 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
         ? slotExtraUpdate(floor) // fork:挪位置时图片记录的序号一起重排
         : {
             key: BBI_CHAR_EXTRA_KEY,
-            value: makeCharTagFloorDelta(floorOps, swipeId ?? 0),
+            // 指定段落重新生成:接在本楼原有记录后面,不整体替换
+            value: makeCharTagFloorDelta(
+              opts.replace && opts.focus ? mergeFloorOps(previousDelta, swipeId ?? 0, floorOps) : floorOps,
+              swipeId ?? 0,
+            ),
           },
     );
     if (result === 'saved') {
       if (opts.replace) await fixBookSlots(getContext(), floor, swipeId ?? 0); // fork:书内插图的图片记录对上新序号
       if (slot || opts.add) await saveNewChars(floor, swipeId ?? 0, floorOps); // fork:新角色记进本楼
+      if (slot || opts.add) await settleSeqStates(floor); // fork:图换了序号,按序号记的勾和提示词历史跟着走
       if (slot) {
         toastr.success(`已重写第 ${slotSeqs(slot).map(seq => seq + 1).join('、')} 张的提示词，正在按新提示词出图`, '柏宝绘'); // fork:一起改几张
         return { kind: 'written' };
@@ -621,12 +640,13 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
       }
       return { kind: plan.images.length ? 'written' : 'none' };
     }
+    undoSources();
     // 撤销标记只撤自己那一枚:clearAutoGenerateForFloor 会连累同楼其它槽位的待消费标记。
     if (marked) {
       if (slot) for (const seq of slotSeqs(slot)) consumeAutoGenerate(chatId, floor, markSwipeId, seq); // fork:撤掉这几张的标记
       else clearAutoGenerateForFloor(chatId, floor);
     }
-    if (opts.add) dropAddedMark(); // fork:加图没写成就撤掉它的出图标记
+    if (opts.add) dropAddedMark(floor); // fork:加图没写成就撤掉它的出图标记
     console.info(`[柏宝绘] 第 ${floor} 楼放弃写入生图 tag：${result}`);
     // 单槽重写的放弃原因与全量不同:正文其它部分改没改不重要,关键是这一条 tag 被改过
     if (slot && result === 'build-failed') {
@@ -642,8 +662,12 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
     processed.delete(identity);
     // 异常发生在挂标记之后时(如保存失败回滚),撤销本楼标记,不留残留。
     // 单槽只撤自己那一枚:clearAutoGenerateForFloor 会连累同楼其它槽位的待消费标记。
-    if (slot) for (const seq of slotSeqs(slot)) consumeAutoGenerate(chatId, floor, swipeId ?? 0, seq); // fork:异常时撤这几张
-    else if (opts.add) dropAddedMark(); // fork:加图只撤自己那枚
+    if (slot) {
+      // fork:异常时撤这几张。挂标记用的是当时显示的 swipe,请求期间换过 swipe 的话两个口径都撤一遍
+      for (const sid of new Set([swipeId ?? 0, context.chat[floor]?.swipe_id ?? 0])) {
+        for (const seq of slotSeqs(slot)) consumeAutoGenerate(chatId, floor, sid, seq);
+      }
+    } else if (opts.add) dropAddedMark(floor); // fork:加图只撤自己那枚
     else clearAutoGenerateForFloor(chatId, floor);
     if (controller.signal.aborted) return { kind: 'aborted' };
     const message = error instanceof Error ? error.message : String(error);

@@ -110,6 +110,9 @@ export async function runImageFloor(
     const job = slotJob(chatId, floor, now, seq);
     if (!job) continue;
     if (slotBusy(chatId, floor, job.swipeId, seq)) continue;
+    // 待出的序号是开跑前一次算好的:轮到这张时它可能已经由卡片(或别处)出好了,再出就是白花一次
+    const state = slotImageState(now, job.tag, seq);
+    if (state === 'has' || (mode !== 'all' && mode !== state)) continue;
     current = slotKey(chatId, floor, job.swipeId, seq);
     const result = await generateSlot(job);
     current = null;

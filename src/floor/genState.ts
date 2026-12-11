@@ -59,6 +59,9 @@ const records = reactive(new Map<string, GenRecord>());
  */
 const controllers = new Map<string, AbortController>();
 
+/** 任务开跑时那一楼的消息对象:删楼后据此判断「这一楼还是不是原来那条消息」(见 dropOrphanGens)。 */
+const owners = new Map<string, object>();
+
 export function getGenRecord(key: string): GenRecord | undefined {
   return records.get(key);
 }
@@ -82,7 +85,13 @@ export function beginGen(key: string, hash: string, phase: GenPhase = 'generatin
   controllers.set(key, controller);
   const token = nextToken++;
   records.set(key, { phase, error: '', queueAhead: null, retry: null, hash, token });
+  owners.delete(key);
   return { signal: controller.signal, token };
+}
+
+/** 记下本任务属于哪条消息(对象引用)。 */
+export function setGenOwner(key: string, token: number, message: object | undefined): void {
+  if (message && owned(key, token)) owners.set(key, message);
 }
 
 /** 票据不符 = 调用来自已被取代的旧任务,一律忽略。 */
@@ -124,6 +133,7 @@ export function clearGen(key: string, token?: number): void {
   if (token !== undefined && !owned(key, token)) return;
   controllers.delete(key);
   records.delete(key);
+  owners.delete(key);
 }
 
 /** 生成失败:保留 error 相位与信息(重水合后仍能看到失败原因),controller 已无用。 */
@@ -161,6 +171,24 @@ export function clearAllGen(): void {
   for (const controller of controllers.values()) controller.abort();
   controllers.clear();
   records.clear();
+  owners.clear();
+}
+
+/**
+ * 删楼后的收尾:只中止「那一楼已经不是原来那条消息」的任务,其余照常跑完。
+ *
+ * 以前删任何一楼都 clearAllGen——酒馆的「重新生成」内部也是先删最后一楼,于是点一次
+ * 重新生成,前面楼层正在出的图全被掐掉(NAI 的点数照扣)。删楼只让被删位置之后的楼号
+ * 错位,前面的楼不受影响;逐个任务比对消息对象就能分清。
+ * stillAt(messageId, owner):该楼现在是否仍是 owner 这条消息。
+ */
+export function dropOrphanGens(stillAt: (messageId: number, owner: object | undefined) => boolean): void {
+  for (const key of [...records.keys()]) {
+    const parts = key.split('|');
+    const messageId = Number(parts[parts.length - 3]);
+    if (Number.isInteger(messageId) && stillAt(messageId, owners.get(key))) continue;
+    cancelGen(key);
+  }
 }
 
 /**

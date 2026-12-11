@@ -493,6 +493,17 @@ export async function requestViaMainApi(messages: ChatMsg[], opts: RequestOption
   return withKeepAwake(() => requestViaMainApiInner(messages, opts)); // fork:后台保活
 }
 
+function abortable<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work;
+  const aborted = (): DOMException => new DOMException('请求已取消', 'AbortError');
+  if (signal.aborted) return Promise.reject(aborted());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(aborted());
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 async function requestViaMainApiInner(messages: ChatMsg[], opts: RequestOptions): Promise<string> {
   const ctx = getContext();
   if (typeof ctx?.generateRaw !== 'function') {
@@ -511,7 +522,11 @@ async function requestViaMainApiInner(messages: ChatMsg[], opts: RequestOptions)
   );
 
   try {
-    const content = (await ctx.generateRaw({ prompt: messages, responseLength: MAIN_API_RESPONSE_LENGTH }))?.trim();
+    // generateRaw 不收取消信号:请求本身停不掉,但点了停止 / 切了聊天后不能再让调用方干等它,
+    // 信号一来就当场以 AbortError 结束(酒馆那边的请求自己跑完,结果丢弃)。
+    const content = (
+      await abortable(ctx.generateRaw({ prompt: messages, responseLength: MAIN_API_RESPONSE_LENGTH }), opts.signal)
+    )?.trim();
     if (!content) throw new ApiError('主 API 返回空内容');
     // 与副 API 同口径:验收不过记失败,不记「成功」
     opts.validate?.(content);

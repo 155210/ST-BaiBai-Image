@@ -6,6 +6,7 @@ import {
   clearGen,
   failGen,
   isCurrentGen,
+  setGenOwner,
   setGenPhase,
   setGenRetry,
   setQueueAhead,
@@ -49,6 +50,9 @@ export async function generateSlot(original: SlotJob): Promise<SlotResult> {
   const naiActive = settings.defaultBackend === 'nai';
   // NAI 需要闸门排队 → 先显示「排队中」;ComfyUI 有服务端队列,直接进 generating
   const { signal, token } = beginGen(slot, promptHash(job.tag), naiActive ? 'queued' : 'generating');
+  // 开跑时这一楼是哪条消息:删楼后的对账(genState.dropOrphanGens)和落盘前的认人都以它为准
+  const owner = getContext()?.chat?.[job.messageId];
+  setGenOwner(slot, token, owner);
   // 历史记录 id:在 seed 确定后才登记(见下),故这里先置空,catch 里据此判断要不要收尾。
   let historyId: number | null = null;
 
@@ -89,7 +93,7 @@ export async function generateSlot(original: SlotJob): Promise<SlotResult> {
     }
     // 落盘:图片进 ST 文件系统 + extra 写指针。成功后重水合,
     // 卡片从 extra 恢复为 ready(blob/dataURL 生命周期随之结束)。
-    await saveImageResult(job.messageId, job.swipeId, job.seq, job.tag, seed, result, meta);
+    await saveImageResult(job.messageId, job.swipeId, job.seq, job.tag, seed, result, meta, owner);
     result.revoke();
     if (historyId !== null) safeHistory(() => finishImage(historyId!));
     // 先清运行态再重水合:重水合会重建卡片,清完才不会带着 generating 复活

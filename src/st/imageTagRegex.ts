@@ -105,7 +105,8 @@ export function imageTagHideScript(): ManagedRegexScript {
 
 /** 从消息原文按出现顺序解析全部生图 tag；无 tag 返回空数组。 */
 export function parseImageTags(mes: string): string[] {
-  return mes.match(IMAGE_TAG_FIND_REGEX) ?? [];
+  // 别的插件 / 坏数据可能塞进 mes 不是字符串的消息:当没有 tag,别让一楼抛错连累整页水合
+  return String(mes ?? '').match(IMAGE_TAG_FIND_REGEX) ?? [];
 }
 
 /**
@@ -321,12 +322,40 @@ export function ensureImageTagRegexRegistered(): boolean {
   if (!Array.isArray(extensionSettings.regex)) extensionSettings.regex = [];
 
   const list = extensionSettings.regex as Array<Record<string, unknown>>;
+  let changed = false;
   for (const make of MANAGED_SCRIPTS) {
     const script = make();
     const index = list.findIndex(item => item?.id === script.id);
-    if (index >= 0) list[index] = { ...list[index], ...script };
-    else list.push(script);
+    if (index < 0) {
+      list.push(script);
+      changed = true;
+      continue;
+    }
+    const merged = { ...list[index], ...script };
+    // 内容没变就不动、不存盘:以前每次加载都无条件保存一次设置
+    if (JSON.stringify(merged) !== JSON.stringify(list[index])) {
+      list[index] = merged;
+      changed = true;
+    }
   }
-  context.saveSettingsDebounced?.();
+  if (changed) context.saveSettingsDebounced?.();
   return true;
+}
+
+/**
+ * 酒馆自带的 Regex 扩展被禁用了没有:禁用后两条托管正则都不生效(engine.js getRegexedString
+ * 直接原样返回),tag 原文会显示在正文里、还会跟着正文发给 AI。插件自己修不了,只能提醒。
+ */
+export function isRegexExtensionDisabled(): boolean {
+  const disabled = (getContext()?.extensionSettings as { disabledExtensions?: unknown } | undefined)?.disabledExtensions;
+  return Array.isArray(disabled) && disabled.includes('regex');
+}
+
+/** 正文里有没有残缺的生图标签:空标签,或落单的半截开 / 闭标签。 */
+export function hasBrokenImageTag(mes: string): boolean {
+  const source = String(mes ?? '');
+  if (!/<\/?bbi_image\b/i.test(source)) return false;
+  if (/<bbi_image>\s*<\/bbi_image>/i.test(source)) return true;
+  // 把成对的整条 tag 拿掉之后还剩标签痕迹 = 有落单的
+  return /<\/?bbi_image\b/i.test(source.replace(/<bbi_image>(?:(?!<\/?bbi_image\b)[\s\S])+<\/bbi_image>/gi, ''));
 }
