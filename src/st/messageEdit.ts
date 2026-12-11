@@ -1,4 +1,5 @@
 import { getContext, type STContext, type STMessage } from '@/st/context';
+import { saveChatSurely } from '@/st/saveChat';
 import { deferWhileGenerating } from '@/streamSafe/deferWhileGenerating';
 
 function findMessage(floor: number): HTMLElement | null {
@@ -120,7 +121,7 @@ export async function applyMessageText(
   }
 
   try {
-    await context.saveChat();
+    await saveChatSurely(context);
   } catch (error) {
     message.mes = previousText;
     message.extra = previousExtra;

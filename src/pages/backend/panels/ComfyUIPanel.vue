@@ -13,7 +13,7 @@ import {
   fetchComfyModelLists,
   type ComfyModelLists,
 } from '@/backends/comfyObjectInfo';
-import { getWorkflowPlaceholders, testComfyConnection } from '@/backends/comfyui';
+import { getWorkflowPlaceholders, testComfyConnection, unsupportedPlaceholders } from '@/backends/comfyui';
 import {
   configureWorkflowWithAi,
   type WorkflowAssistResult,
@@ -261,9 +261,7 @@ const workflowState = computed(() => {
     if (!placeholders.includes('prompt')) {
       return { tone: 'error', text: '缺 %prompt%', detail: 'JSON 有效，但缺少必需的 %prompt% 占位符' };
     }
-    const unknown = placeholders.filter(
-      name => !['prompt', 'negative_prompt', 'seed', 'nl', 'width', 'height'].includes(name),
-    );
+    const unknown = unsupportedPlaceholders(placeholders);
     if (unknown.length) {
       return {
         tone: 'error',

@@ -36,7 +36,8 @@ interface PendingSources {
   texts: string[][];
 }
 
-let pending: PendingSources | null = null;
+/** 按楼记:两楼同时在跑时各用各的,不互相顶掉。 */
+const pending = new Map<number, PendingSources>();
 
 /**
  * runner 把图钉到所选段落后调用(pinFocusPosition 之后):先记下每张图对应哪组段落的原文。
@@ -49,22 +50,27 @@ export function rememberFocusSources(
   focus: string | undefined,
 ): void {
   const groups = focusGroups(focus);
-  pending = groups.length
-    ? {
+  if (!groups.length) {
+    pending.delete(floor);
+    return;
+  }
+  pending.set(
+    floor,
+    {
         floor,
         images,
         texts: images.map(image => {
           const ids = groups.find(g => g.includes(image.position)) ?? [];
           return ids.map(id => segments.find(s => s.id === id)?.text ?? '').filter(Boolean);
         }),
-      }
-    : null;
+      },
+  );
 }
 
 /** 写回那一刻(runner 的 buildNext 里)把记下的段落落到消息 extra 上,随这次保存一起存盘。 */
 export function commitFocusSources(floor: number, swipeId: number): void {
-  const job = pending && pending.floor === floor ? pending : null;
-  pending = null;
+  const job = pending.get(floor);
+  pending.delete(floor);
   if (!job) return;
   const entries = job.images.map((image, i) => [sourceKey(image), job.texts[i]] as const).filter(([, t]) => t.length);
   writeSources(floor, swipeId, entries);
@@ -124,4 +130,23 @@ export function recordedPassageIds(floor: number): Map<number, string[]> {
     if (ids.length) out.set(seq, ids);
   });
   return out;
+}
+
+/**
+ * 段落记录是在生成新正文的回调里直接写到 message.extra 上的(好随同一次保存落盘)。
+ * 那次写回要是最后被放弃了(正文中途被改、换了 swipe),这份改动不该留着:
+ * 写回前拍一张,没存成就还原。
+ */
+export function snapshotSources(floor: number): () => void {
+  const message = getContext()?.chat?.[floor];
+  const had = !!message?.extra && SOURCES_KEY in message.extra;
+  const before = message?.extra?.[SOURCES_KEY];
+  return () => {
+    const now = getContext()?.chat?.[floor];
+    if (!now || now !== message || now.extra?.[SOURCES_KEY] === before) return;
+    const extra = { ...(now.extra ?? {}) };
+    if (had) extra[SOURCES_KEY] = before;
+    else delete extra[SOURCES_KEY];
+    now.extra = extra;
+  };
 }

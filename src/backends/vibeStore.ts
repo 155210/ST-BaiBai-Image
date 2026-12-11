@@ -23,6 +23,10 @@ function openLocalDb(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error ?? new Error('打开 Vibe 本地存储失败'));
     request.onblocked = () => reject(new Error('Vibe 本地存储被其他页面占用'));
   });
+  // 打开失败不留着:否则这一次失败会被记住,之后每次读写都直接失败,刷新页面才好
+  localDbPromise.catch(() => {
+    localDbPromise = null;
+  });
   return localDbPromise;
 }
 

@@ -22,6 +22,12 @@ const data: TagDictData = {
 const dict = createTagDict(data);
 
 describe('标签库', () => {
+  it('颜文字标签不动:下划线是它的一部分', () => {
+    const kao = createTagDict({ tags: [['^ ^', '笑眼', 9, 0], ['o o', '圆眼', 8, 0], ['t t', '哭', 7, 0], ['1girl', '', 6, 0]], alias: {} });
+    const src = '1girl, ^_^, o_o, T_T, 0_0';
+    expect(kao.fix(src)).toEqual({ text: src, changes: [] });
+  });
+
   it('纠正写法:别名、单复数、下划线、大小写,重复去掉', () => {
     const r = dict.fix('1girl, Long_Hair, blue eye, hires, long hair, unknown thing');
     expect(r.text).toBe('1girl, long hair, blue eyes, highres, unknown thing');

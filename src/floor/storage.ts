@@ -4,6 +4,7 @@ import { normalizeImagePath } from '@/floor/missingImages';
 import { deleteUploadedFile, uploadBase64File } from '@/floor/upload';
 import type { GenerationMeta } from '@/generationMeta';
 import { getContext, type STContext, type STMessage } from '@/st/context';
+import { saveChatSurely } from '@/st/saveChat';
 import { deleteUserImage, uploadUserImage } from '@/st/images';
 import { settings } from '@/state/settings';
 
@@ -206,28 +207,47 @@ export function appendEntry(
 /* —— CAS 写回 —— */
 
 /**
+ * 这次要写的图片记录该落在哪份 extra 上。
+ *
+ * 酒馆的 message.extra 跟着 swipe 换:每个 swipe 各有一份,存在 swipe_info[n].extra,
+ * 切 swipe 时整份换进 message.extra。出图要好几秒,期间用户切到别的 swipe 的话,
+ * 直接写 message.extra 就写进了「现在显示的那个 swipe」——挂在旧 swipe 编号下,两边都读不到,
+ * 图丢了记录。所以任务的 swipe 不是当前显示的那个时,改写它自己那份 swipe_info。
+ */
+function extraOwner(message: STMessage, swipeId: number | undefined): { extra?: Record<string, unknown> } {
+  if (swipeId === undefined || (message.swipe_id ?? 0) === swipeId) return message;
+  const info = message.swipe_info?.[swipeId];
+  return info && typeof info === 'object' ? info : message;
+}
+
+/**
  * 读-改-写循环：mutate 基于当前 store 返回新 store，写回前校验引用未被
  * 并发写入替换，冲突则基于最新 store 重试（DESIGN-FLOOR-UI.md §7.2）。
+ * swipeId 给了就写那个 swipe 自己的 extra(见 extraOwner);mutate 原样返回 store 表示没有改动,不存盘、返回 false。
  */
 export async function mutateStore(
   ctx: STContext,
   messageId: number,
   mutate: (store: BbiImageStore) => BbiImageStore,
+  swipeId?: number,
 ): Promise<boolean> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const message = ctx.chat[messageId];
     if (!message) return false;
-    if (!message.extra) message.extra = {};
-    let store = message.extra[BBI_IMAGE_EXTRA_KEY] as BbiImageStore | undefined;
+    const owner = extraOwner(message, swipeId);
+    if (!owner.extra) owner.extra = {};
+    let store = owner.extra[BBI_IMAGE_EXTRA_KEY] as BbiImageStore | undefined;
     if (!store) {
       // 首次建立：同步写回空对象确立引用（无 await，无竞态窗口）
-      message.extra[BBI_IMAGE_EXTRA_KEY] = {};
-      store = message.extra[BBI_IMAGE_EXTRA_KEY] as BbiImageStore;
+      owner.extra[BBI_IMAGE_EXTRA_KEY] = {};
+      store = owner.extra[BBI_IMAGE_EXTRA_KEY] as BbiImageStore;
     }
     const next = mutate(store);
-    if (message.extra[BBI_IMAGE_EXTRA_KEY] !== store) continue; // 并发写入，重试
-    message.extra[BBI_IMAGE_EXTRA_KEY] = next;
-    await ctx.saveChat();
+    if (owner.extra[BBI_IMAGE_EXTRA_KEY] !== store) continue; // 并发写入，重试
+    // 没有改动(比如要删的记录本来就不在):不存盘,如实告诉调用方
+    if (next === store) return false;
+    owner.extra[BBI_IMAGE_EXTRA_KEY] = next;
+    await saveChatSurely(ctx);
     return true;
   }
   console.warn('[柏宝绘] extra 写入重试耗尽，放弃本次写入');
@@ -281,7 +301,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 /**
  * 把原图重编码为 JPG(固定质量 0.9,自底向上重绘消除 alpha)。
  * PNG → canvas → JPEG：丢掉内嵌生成参数(NAI tEXt / ComfyUI 工作流块)，换来
- * 约为原体积 10–20% 的文件——这是有意为之的取舍，开关默认关。
+ * 约为原体积 10–20% 的文件——这是有意为之的取舍，开关默认开（设置里可关）。
  * 注：canvas 解码即屏敔一切元数据，无需额外「抹除」步骤。
  */
 async function reencodeAsJpeg(source: Blob): Promise<Blob> {
@@ -421,6 +441,8 @@ export async function saveImageResult(
   seed: number,
   result: ComfyImageResult,
   meta?: GenerationMeta,
+  /** 任务开跑时那一楼的消息;给了就以它认人(出图期间删过楼、楼号错位时不写进别的楼)。 */
+  expected?: STMessage,
 ): Promise<BbiImageEntry> {
   const ctx = getContext();
   if (!ctx?.saveChat) throw new Error('SillyTavern 上下文不可用');
@@ -428,7 +450,7 @@ export async function saveImageResult(
   if (!chatId) throw new Error('当前聊天不可用');
 
   const hash = promptHash(tag);
-  const target = ctx.chat[messageId];
+  const target = expected ?? ctx.chat[messageId];
   const characterName = target?.name?.trim() || ctx.name2?.trim() || '未命名角色';
   const { path, genId, createdAt } = await uploadImageWithSidecar(
     characterName,
@@ -463,7 +485,7 @@ export async function saveImageResult(
     throw new Error('出图期间切换了聊天或楼层有变动，图片已存进图库，但没有写入这一楼');
   }
 
-  const saved = await mutateStore(ctx, messageId, store => appendEntry(store, swipeId, hash, entry));
+  const saved = await mutateStore(ctx, messageId, store => appendEntry(store, swipeId, hash, entry), swipeId);
   if (!saved) {
     console.warn('[柏宝绘] 图片已上传但 extra 写入失败，文件留作孤儿', path);
     throw new Error('图片已上传，但聊天记录保存失败');
@@ -576,7 +598,7 @@ export async function deleteImageResult(
       delete next[String(swipeId)][hash];
     }
     return next;
-  });
+  }, swipeId);
   if (!removed) return false;
   if (shared && !forceFile) return 'kept';
   if (/^\/?user\/images\//.test(pathToDelete)) {

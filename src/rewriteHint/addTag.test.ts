@@ -45,14 +45,14 @@ describe('再加一张 addFocusedTag', () => {
   it('段落对不上:放到楼尾,不丢', () => {
     const out = addFocusedTag(text, at, T('new'), hint('P9'));
     expect(out).toBe(`${text}\n${T('new')}`);
-    dropAddedMark();
+    dropAddedMark(0);
     expect(consumeAutoGenerate('c', 0, 0, 2)).toBeFalsy();
   });
 
   it('正文末尾的换行原样保留', () => {
     const out = addFocusedTag(`${text}\n`, at, T('new'), hint('P1'));
     expect(out).toBe(['第一段', T('new'), T('a'), '第二段', T('b'), '第三段', ''].join('\n'));
-    dropAddedMark();
+    dropAddedMark(0);
   });
 });
 
@@ -81,7 +81,15 @@ describe('一次加几张 addFocusedTags', () => {
       { tag: T('x'), passageId: 'P2' },
       { tag: T('y'), passageId: 'P2' },
     ]);
-    dropAddedMark();
+    dropAddedMark(0);
     for (let i = 0; i < 4; i++) expect(consumeAutoGenerate('c', 0, 0, i)).toBeFalsy();
+  });
+});
+
+describe('seqStates.permuteMemo', () => {
+  it('提示词历史按新序号搬家', async () => {
+    const { permuteMemo } = await import('./seqStates');
+    const memo = { '0': { '0': ['a'], '2': ['c'] } };
+    expect(permuteMemo(memo, 0, [1, 2, 0])).toEqual({ '0': { '1': ['a'], '0': ['c'] } });
   });
 });

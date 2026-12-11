@@ -1836,7 +1836,7 @@ function normalize(raw: unknown): ImageSettings {
     tagDict: normalizeTagDict(rt.tagDict), // fork:标签库
   };
   merged.excludes = normalizeExcludes(r.excludes);
-  // 存储行为:嵌套对象逐字段兜底(老数据无 storage 键 → 默认关)
+  // 存储行为:嵌套对象逐字段兜底(老数据无 storage 键 → 用默认值,默认是开)
   const rs = (r.storage ?? {}) as Partial<StoragePrefs>;
   merged.storage = {
     saveAsJpeg: typeof rs.saveAsJpeg === 'boolean' ? rs.saveAsJpeg : d.storage.saveAsJpeg,

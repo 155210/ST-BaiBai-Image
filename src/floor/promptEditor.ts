@@ -215,7 +215,8 @@ export function openPromptEditor(options: PromptEditorOptions): void {
    */
   let rewritten = false;
   /** 本槽位的运行态 key,与 genState / tagPlanState 同构。 */
-  const planKey = slotKey(options.at.chatId, options.at.messageId, options.at.swipeId, options.at.seq);
+  // 现算:挑段落重写后这张图可能换了序号(followMovedSlot 会改 options.at.seq),key 要跟过去
+  const planKey = (): string => slotKey(options.at.chatId, options.at.messageId, options.at.swipeId, options.at.seq);
   /**
    * 本窗已经关了(含被后来者顶掉)。**迟到的回调一律不准再渲染** ——
    * 重写跑在 tagPlanState 里、活得比弹窗长,它的收尾回调会在关窗之后才到。
@@ -269,8 +270,8 @@ export function openPromptEditor(options: PromptEditorOptions): void {
    * 弹窗**不自动关**——点一下就闪退像是崩了。
    */
   const startRewrite = (hint = ''): void => {
-    if (busy || closing || isTagPlanning(planKey)) return;
-    const task = runTagPlan(planKey, () => requestSlotTag(options.at.messageId, options.at.seq, hint));
+    if (busy || closing || isTagPlanning(planKey())) return;
+    const task = runTagPlan(planKey(), () => requestSlotTag(options.at.messageId, options.at.seq, hint));
     paint();
     void task
       .catch(() => {
@@ -296,7 +297,7 @@ export function openPromptEditor(options: PromptEditorOptions): void {
    * 点击无声吞掉是丢数据,口径同 requestClose;共用 asking 挡住叠出好几个确认框。
    */
   const rewrite = (hint = ''): void => {
-    if (busy || asking || closing || isTagPlanning(planKey)) return;
+    if (busy || asking || closing || isTagPlanning(planKey())) return;
     if (!dirty) {
       startRewrite(hint);
       return;
@@ -314,7 +315,7 @@ export function openPromptEditor(options: PromptEditorOptions): void {
 
   // 重开弹窗时接上在途的重写:请求属于 store,关窗没有中断它。
   // 不重复发起,只等它收尾后照样回填(用户要的「续上」)。
-  const rejoin = awaitTagPlan(planKey);
+  const rejoin = awaitTagPlan(planKey());
   if (rejoin) {
     void rejoin
       .catch(() => {})
@@ -362,7 +363,7 @@ export function openPromptEditor(options: PromptEditorOptions): void {
         historyCount: options.historyCount,
         configured: options.configured,
         busy,
-        rewriting: isTagPlanning(planKey),
+        rewriting: isTagPlanning(planKey()),
         rewritten,
         closing,
         onDirty: (value: boolean) => {

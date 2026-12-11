@@ -273,10 +273,28 @@ function openChatu8Db(): Promise<IDBDatabase | null> {
       resolve(null);
       return;
     }
+    // 不带版本号打开一个不存在的库,浏览器会当场建一个空的(版本 1)。用户没装智绘姬时
+    // 这等于凭空留下一个空库,日后装上智绘姬,它的建表逻辑可能因此不触发。
+    // onupgradeneeded 只在「新建」时触发:记下来,打开后把这个空库删掉。
+    let created = false;
+    req.onupgradeneeded = () => {
+      created = true;
+    };
     req.onerror = () => resolve(null);
     req.onblocked = () => resolve(null);
     req.onsuccess = () => {
       const db = req.result;
+      if (created) {
+        db.close();
+        try {
+          indexedDB.deleteDatabase(CHATU8_DB_NAME);
+        } catch {
+          /* 删不掉就算了 */
+        }
+        chatu8DbPromise = null;
+        resolve(null);
+        return;
+      }
       if (!db.objectStoreNames.contains(CHATU8_STORE_NAME)) {
         db.close();
         resolve(null);

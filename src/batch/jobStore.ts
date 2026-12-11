@@ -19,6 +19,11 @@ export interface BatchJob {
   chatId: string;
   /** 本次要跑的楼(开跑时定下,升序)。 */
   floors: number[];
+  /**
+   * 开跑时每楼的 send_date(与 floors 一一对应)。楼号是绝对位置,中途删楼 / 插楼后会整体错开;
+   * 续跑前按它把还没跑的楼重新对上号(realignFloors)。旧记录没有这一项,照旧按楼号跑。
+   */
+  stamps?: string[];
   /** 下一个要跑的位置(floors 的下标)。 */
   cursor: number;
   written: number;
@@ -106,4 +111,30 @@ export function createJob(
     note: '',
     updatedAt: Date.now(),
   };
+}
+
+/**
+ * 把还没跑的楼按 send_date 重新对上号:楼还在原位就不动;挪了位置就改成新楼号(同一时间戳有
+ * 好几楼时取离原位最近的);找不到(被删了)记成 -1,循环里会当「不用跑」跳过。
+ * 原地改 job.floors,返回 { moved, lost } 供日志用。
+ */
+export function realignFloors(job: BatchJob, chat: ReadonlyArray<{ send_date?: string } | undefined>): { moved: number; lost: number } {
+  const stamps = job.stamps;
+  let moved = 0;
+  let lost = 0;
+  if (!stamps || stamps.length !== job.floors.length) return { moved, lost };
+  for (let i = job.cursor; i < job.floors.length; i++) {
+    const stamp = stamps[i];
+    const floor = job.floors[i];
+    if (!stamp || floor < 0 || chat[floor]?.send_date === stamp) continue;
+    let found = -1;
+    for (let distance = 1; distance < chat.length && found < 0; distance++) {
+      if (chat[floor - distance]?.send_date === stamp) found = floor - distance;
+      else if (chat[floor + distance]?.send_date === stamp) found = floor + distance;
+    }
+    job.floors[i] = found;
+    if (found < 0) lost++;
+    else moved++;
+  }
+  return { moved, lost };
 }

@@ -10,7 +10,7 @@ import {
 } from '@/backends/naiRateLimit';
 import { parseSize, pickSize, type Orientation } from '@/backends/size';
 import { clampVibeStrength, loadVibeData } from '@/backends/vibeStore';
-import { assertNaiFreeAllowed } from '@/naiQuota/quota';
+import { assertNaiFreeAllowed, fetchSubscription, isOfficialUrl } from '@/naiQuota/quota';
 import type { GenerationArtist, GenerationMeta, GenerationParams, GenerationVibe } from '@/generationMeta';
 import type {
   NaiArtistPreset,
@@ -577,19 +577,32 @@ export async function testNaiConnection(
   signal?: AbortSignal,
 ): Promise<{ message: string }> {
   if (!nai.key.trim()) throw new NaiError('请先填写 API Key');
-  const resp = await fetch(naiEndpoint(nai.url, 'user/subscription'), {
-    headers: { Authorization: `Bearer ${nai.key.trim()}` },
-    signal,
-  });
-  if (resp.status === 404) {
-    return { message: '地址可达,但无订阅接口(第三方站);请以实际生图验证' };
-  }
-  if (!resp.ok) throw await naiHttpError(resp, '连接 NAI 失败');
-  const data = (await resp.json().catch(() => null)) as {
+  type Subscription = {
     tier?: number;
     active?: boolean;
     subscription?: { tier?: number; active?: boolean; expiresAt?: number };
   } | null;
+  let data: Subscription;
+  if (isOfficialUrl(nai.url)) {
+    // 官方的订阅接口不在 /ai/ 下面(带了是 404,会被下面当成「第三方站」放过去、Key 根本没验)。
+    // 走额度查询那同一个地址,Key 不对就如实报错。
+    try {
+      data = (await fetchSubscription(nai, signal)) as Subscription;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw new NaiError(`连接 NAI 失败:${error instanceof Error ? error.message : String(error)}`);
+    }
+  } else {
+    const resp = await fetch(naiEndpoint(nai.url, 'user/subscription'), {
+      headers: { Authorization: `Bearer ${nai.key.trim()}` },
+      signal,
+    });
+    if (resp.status === 404) {
+      return { message: '地址可达,但无订阅接口(第三方站);请以实际生图验证' };
+    }
+    if (!resp.ok) throw await naiHttpError(resp, '连接 NAI 失败');
+    data = (await resp.json().catch(() => null)) as Subscription;
+  }
   const tier = data?.subscription?.tier ?? data?.tier;
   const active = data?.subscription?.active ?? data?.active;
   const tierName = ['Free', 'Tablet', 'Scroll', 'Opus'][Number(tier)] ?? `Tier ${tier}`;

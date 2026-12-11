@@ -8,6 +8,7 @@ import { replaceImageTagAt, stripImageTags } from '@/st/imageTagRegex';
 import { settings } from '@/state/settings';
 
 import { focusGroups, PASSAGE_HINT_PREFIX } from './passage';
+import { applySeqPerm } from './seqStates';
 import { commitFocusSources, recordSlotSources } from './sources';
 
 /**
@@ -154,6 +155,18 @@ interface PendingMove {
 }
 
 let pending: PendingMove | null = null;
+/** 这次写回让本楼原有的图换了序号:楼号 → perm[旧序号] = 新序号。存好后由 settleSeqStates 用掉。 */
+const seqPerms = new Map<number, { chatId: string; swipeId: number; perm: number[] }>();
+
+/**
+ * 单张挪位置 / 再加图 存好之后调用:「不发自然语言」的勾和提示词历史跟着图换序号
+ * (以前只有「按画面放回原位」会跟,这两条路径挪完就挂到相邻的图上了)。
+ */
+export async function settleSeqStates(floor: number): Promise<void> {
+  const job = seqPerms.get(floor);
+  seqPerms.delete(floor);
+  if (job) await applySeqPerm({ chatId: job.chatId, floor, swipeId: job.swipeId }, job.perm);
+}
 /** 挪过位置的槽位:旧 key → 新序号。提示词弹窗收尾时据此跟到新位置。 */
 const moved = new Map<string, number>();
 
@@ -176,6 +189,7 @@ export function placeSlotTag(
   hint: string | undefined,
 ): string | null {
   pending = null;
+  seqPerms.delete(at.floor);
   const ids = pickedPassageIds(hint);
   const target = ids[ids.length - 1];
   const count = [...currentText.matchAll(/<bbi_image>[\s\S]+?<\/bbi_image>/gi)].length;
@@ -194,6 +208,11 @@ export function placeSlotTag(
     const mode = consumeAutoGenerate(at.chatId, at.floor, at.swipeId, at.seq);
     if (mode) markForAutoGenerate(at.chatId, at.floor, at.swipeId, result.seq, mode);
     moved.set(slotKey(at.chatId, at.floor, at.swipeId, at.seq), result.seq);
+    seqPerms.set(at.floor, {
+      chatId: at.chatId,
+      swipeId: at.swipeId,
+      perm: Array.from({ length: count }, (_, i) => shiftedSeq(i, at.seq, result.seq)),
+    });
   }
   return result.text;
 }
@@ -262,7 +281,7 @@ export function pinFocusPosition(
 /* —— 已有图的楼「再加一张」—— */
 
 /** 加图的出图标记落在哪些序号(写回失败时撤掉)。 */
-let addedMarks: Array<{ chatId: string; floor: number; swipeId: number; seq: number }> = [];
+const addedMarks = new Map<number, Array<{ chatId: string; floor: number; swipeId: number; seq: number }>>();
 
 /**
  * 已有图的楼再加几张:每张新 tag 插到它那组段落(passageId)后面,原有 tag 和图一张不动。
@@ -276,12 +295,15 @@ export function addFocusedTags(
   added: Array<{ tag: string; passageId: string }>,
 ): string {
   pending = null;
+  seqPerms.delete(at.floor);
   const original = getContext()?.chat?.[at.floor]?.extra?.[BBI_IMAGE_EXTRA_KEY] as BbiImageStore | undefined;
   let store = original;
   let text = currentText;
   const count = [...currentText.matchAll(/<bbi_image>[\s\S]+?<\/bbi_image>/gi)].length;
   const busy = floorBusy(at.chatId, at.floor, at.swipeId, count);
   const seqs: number[] = [];
+  // 原有的图各自挪到了第几张(中间插了新图,后面的都要 +1)
+  const perm = Array.from({ length: count }, (_, i) => i);
   for (const { tag, passageId } of added) {
     const total = count + seqs.length;
     const appended = `${text}${eolOf(text)}${tag}`;
@@ -290,13 +312,15 @@ export function addFocusedTags(
     if (seq !== total) {
       store = remapStore(store, at.swipeId, total, seq);
       for (let i = 0; i < seqs.length; i++) seqs[i] = shiftedSeq(seqs[i], total, seq);
+      for (let i = 0; i < perm.length; i++) perm[i] = shiftedSeq(perm[i], total, seq);
     }
     seqs.push(seq);
     text = result ? result.text : appended;
   }
   if (store !== original) pending = { floor: at.floor, store };
+  if (perm.some((to, from) => to !== from)) seqPerms.set(at.floor, { chatId: at.chatId, swipeId: at.swipeId, perm });
   commitFocusSources(at.floor, at.swipeId);
-  addedMarks = seqs.map(seq => ({ ...at, seq }));
+  addedMarks.set(at.floor, seqs.map(seq => ({ ...at, seq })));
   // 关了「自动生成图片」就只写 tag,在卡片上手动出(和挑段落生图、自动写 tag 一样)
   if (settings.autoTag.autoGenerate) for (const seq of seqs) markForAutoGenerate(at.chatId, at.floor, at.swipeId, seq, 'force');
   return text;
@@ -314,9 +338,10 @@ export function addFocusedTag(
 }
 
 /** 加图没写成:撤掉刚挂的出图标记。 */
-export function dropAddedMark(): void {
-  for (const mark of addedMarks) consumeAutoGenerate(mark.chatId, mark.floor, mark.swipeId, mark.seq);
-  addedMarks = [];
+export function dropAddedMark(floor: number): void {
+  for (const mark of addedMarks.get(floor) ?? []) consumeAutoGenerate(mark.chatId, mark.floor, mark.swipeId, mark.seq);
+  addedMarks.delete(floor);
+  seqPerms.delete(floor);
 }
 
 /** 等本楼正在排队/生成的图收尾(最多 maxMs),好把新图插到段落后面而不是楼尾。 */

@@ -175,7 +175,10 @@ export async function fetchWorldInfo(
   name1: string,
   name2: string,
 ): Promise<string> {
-  const scanText = buildScanText(chat, targets, name1, name2);
+  // 酒馆的 checkWorldInfo / getWorldInfoPrompt 约定第 0 条是**最新**消息,只扫前「扫描深度」条
+  // (主对话传的是倒序的 coreChat)。这里的 targets 是从旧到新,必须倒过来——
+  // 否则默认深度 2 下被扫的是更早的两楼,目标楼(最新回复)反而漏掉。
+  const scanText = buildScanText(chat, targets, name1, name2).reverse();
   if (!scanText.length) return '';
   // 变量时点代表楼:取本批**最后一个 target 楼**。EJS 里 getvar 据此读该楼的历史变量快照。
   const refFloor = targets.length ? targets[targets.length - 1] : undefined;

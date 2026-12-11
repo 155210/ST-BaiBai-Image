@@ -754,7 +754,8 @@ async function exportVibe(vibe: NaiVibe) {
     a.href = url;
     a.download = `${vibe.name || 'vibe'}.naiv4vibe`;
     a.click();
-    URL.revokeObjectURL(url);
+    // 立刻释放的话,个别浏览器(Safari、部分 Firefox)还没开始下载链接就失效了
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
   } catch (error) {
     toastr.error(errorMessage(error), 'Vibe 导出失败');
   }

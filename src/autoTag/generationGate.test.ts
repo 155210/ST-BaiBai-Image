@@ -23,6 +23,14 @@ describe('automatic tag generation gate', () => {
     expect(consumeGeneration('chat-a', 'normal')).toBe(true);
   });
 
+  it('accepts the render types ST rewrites for non-streaming replies', () => {
+    beginGeneration('chat-a', 'regenerate', false);
+    expect(consumeGeneration('chat-a', 'normal')).toBe(true);
+
+    beginGeneration('chat-a', 'continue', false);
+    expect(consumeGeneration('chat-a', 'appendFinal')).toBe(true);
+  });
+
   it('does not arm for dry runs, quiet generations, or impersonation', () => {
     beginGeneration('chat-a', 'normal', true);
     expect(consumeGeneration('chat-a', 'normal')).toBe(false);

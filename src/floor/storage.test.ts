@@ -727,3 +727,42 @@ describe('deleteImageResult on shared files', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/images/delete', expect.objectContaining({ body: JSON.stringify({ path }) }));
   });
 });
+
+describe('图片记录跟着任务的 swipe 走', () => {
+  it('出图期间切到别的 swipe:记录写进原 swipe 自己的 extra', async () => {
+    const message = fakeMessage();
+    const other: Record<string, unknown> = {};
+    const origin: Record<string, unknown> = {};
+    // 任务属于 swipe 0,现在显示的是 swipe 1(message.extra 就是 swipe 1 那份)
+    message.swipe_id = 1;
+    message.swipe_info = [{ extra: origin }, { extra: other }];
+    message.extra = other;
+    const ctx = fakeCtx(message);
+
+    const ok = await mutateStore(ctx, 0, store => appendEntry(store, 0, 'h', fakeEntry()), 0);
+
+    expect(ok).toBe(true);
+    expect(other[BBI_IMAGE_EXTRA_KEY]).toBeUndefined();
+    expect(historyEntries(origin[BBI_IMAGE_EXTRA_KEY] as never, 0, 'h', 0)).toHaveLength(1);
+  });
+
+  it('还在原 swipe 上:照旧写 message.extra', async () => {
+    const message = fakeMessage();
+    message.swipe_id = 0;
+    message.swipe_info = [{ extra: {} }, { extra: {} }];
+    const ctx = fakeCtx(message);
+
+    await mutateStore(ctx, 0, store => appendEntry(store, 0, 'h', fakeEntry()), 0);
+
+    expect(historyEntries(readStore(message), 0, 'h', 0)).toHaveLength(1);
+  });
+
+  it('没有改动就不存盘,返回 false', async () => {
+    const message = fakeMessage();
+    const saveChat = vi.fn(async () => undefined);
+    const ctx = fakeCtx(message, saveChat);
+
+    expect(await mutateStore(ctx, 0, store => store)).toBe(false);
+    expect(saveChat).not.toHaveBeenCalled();
+  });
+});

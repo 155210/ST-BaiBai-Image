@@ -5,13 +5,13 @@ import { clearAutoGenerateFlags } from '@/floor/autoGenerate';
 import { cardStyleSheet, cardStyleTextFallback } from '@/floor/cardStyles';
 import { onChatMutation } from '@/floor/chatObserver';
 import { setNaiConcurrency } from '@/floor/genQueue';
-import { clearAllGen, pruneGenSlots } from '@/floor/genState';
+import { clearAllGen, dropOrphanGens, pruneGenSlots } from '@/floor/genState';
 import { clearAllTagPlans } from '@/floor/tagPlanState';
 import { SlotRegistry } from '@/floor/registry';
 import { checkSlotHealth, floorIdOf } from '@/floor/slotHealth';
 import { historyEntries, latestStaleEntry, promptHash, readStore } from '@/floor/storage';
 import { getContext, type STContext } from '@/st/context';
-import { BBI_SLOT_SELECTOR, parseImageTagContent, parseImageTags } from '@/st/imageTagRegex';
+import { BBI_SLOT_SELECTOR, hasBrokenImageTag, parseImageTagContent, parseImageTags } from '@/st/imageTagRegex';
 import { settings } from '@/state/settings';
 
 /**
@@ -136,6 +136,7 @@ export function hydrateMessage(messageId: number, ctx: STContext): void {
   if (message) {
     const tags = parseImageTags(message.mes);
     const swipeId = message.swipe_id ?? 0;
+    warnBrokenTag(messageId, message.mes);
     // 槽位可能整个消失(用户删掉 tag / swipe 到 tag 更少的一版):那些槽位再没有卡片
     // 来对账,运行态记录会永久留存,日后同 key 复现时被新卡片误认领。按 tag 数剪掉越界的。
     pruneGenSlots(chatId ?? '-', messageId, swipeId, tags.length);
@@ -213,7 +214,12 @@ export function hydrateMessage(messageId: number, ctx: STContext): void {
 /** Hydrate currently displayed messages without tearing down cards that still have the same anchors. */
 function hydrateVisible(ctx: STContext): void {
   for (let messageId = 0; messageId < ctx.chat.length; messageId++) {
-    hydrateMessage(messageId, ctx);
+    // 一楼出错不连累后面的楼
+    try {
+      hydrateMessage(messageId, ctx);
+    } catch (error) {
+      console.warn(`[柏宝绘] 第 ${messageId} 楼的图片卡片没挂上`, error);
+    }
   }
 }
 
@@ -271,6 +277,25 @@ export function healSlots(): void {
 
 /** 已提示过的楼层(同一楼别每帧刷一行日志)。 */
 const hiddenWarned = new Set<number>();
+
+/** 已提示过「有残缺标签」的楼(同 hiddenWarned,切聊天 / 删楼时清空)。 */
+const brokenWarned = new Set<number>();
+
+/**
+ * 正文里有空的或只剩半截的 <bbi_image>:酒馆那条非贪婪的显示 / 提示词正则会从它一直吃到
+ * 下一个闭标签,中间的正文既不显示、也不进提示词。插件不擅自改正文,只提醒一次怎么清。
+ */
+function warnBrokenTag(messageId: number, mes: string): void {
+  if (brokenWarned.has(messageId) || !hasBrokenImageTag(mes)) return;
+  brokenWarned.add(messageId);
+  console.warn(`[柏宝绘] 第 ${messageId} 楼有残缺的生图标签`);
+  if (typeof toastr === 'undefined') return;
+  toastr.warning(
+    `第 ${messageId} 楼有残缺的生图标签（空的或只剩半截），它后面的一段正文可能显示不出来。编辑这一楼删掉残缺的标签，或点这一楼的「重新生成 tag」清理。`,
+    '柏宝绘',
+    { timeOut: 12000 },
+  );
+}
 
 /**
  * 「卡片被宿主整段隐藏」只留痕,不强改。
@@ -359,6 +384,19 @@ export function bindFloorHydration(): boolean {
     clearAllTagPlans();
     // 楼层号在新聊天里指向别的楼,已提示过的记录一并作废,否则新聊天里同号楼永久静默
     hiddenWarned.clear();
+    brokenWarned.clear();
+    scheduleHydration(hydrateAll, hydrateVisible);
+  };
+
+  // 删楼:页面要整体重建,但在途的出图只掐「那一楼已经换了消息」的(见 genState.dropOrphanGens)。
+  // 酒馆的「重新生成」内部就是删最后一楼,全掐会连累前面楼层正在出的图。
+  const onMessageDeleted = () => {
+    const chat = getContext()?.chat ?? [];
+    dropOrphanGens((messageId, owner) => !!owner && chat[messageId] === owner);
+    clearAutoGenerateFlags();
+    clearAllTagPlans();
+    hiddenWarned.clear();
+    brokenWarned.clear();
     scheduleHydration(hydrateAll, hydrateVisible);
   };
 
@@ -370,7 +408,7 @@ export function bindFloorHydration(): boolean {
   if (eventTypes.MORE_MESSAGES_LOADED) {
     eventSource.on(eventTypes.MORE_MESSAGES_LOADED, onVisibleReload);
   }
-  eventSource.on(eventTypes.MESSAGE_DELETED, onFullReload);
+  eventSource.on(eventTypes.MESSAGE_DELETED, onMessageDeleted);
   eventSource.on(eventTypes.CHAT_CHANGED, onFullReload);
 
   scheduleHydration(hydrateAll, hydrateVisible);

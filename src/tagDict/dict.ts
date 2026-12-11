@@ -38,6 +38,11 @@ export interface TagDict {
 const CJK = /[一-鿿]/;
 /** 这些写法不碰:权重、NAI 语法、画师前缀、@角色、转义括号、纯数字 */
 const SPECIAL = /[:{}[\]()\\@|<>]/;
+/**
+ * 颜文字标签(^_^、o_o、T_T、0_0、._.):带下划线、又没有两个连着的字母。
+ * 标签库里它们按空格形式存(^ ^),照着「纠正」就把下划线改没了,而出图模型认的是带下划线的写法。
+ */
+export const isKaomoji = (tag: string): boolean => tag.includes('_') && !/[a-z]{2}/i.test(tag);
 
 export const normTag = (s: string): string =>
   String(s || '')
@@ -101,7 +106,7 @@ export function createTagDict(data: TagDictData): TagDict {
     for (const raw of source.split(/[,，\n]/)) {
       const t = raw.trim();
       if (!t) continue;
-      if (SPECIAL.test(t) || /^\d*\.?\d+$/.test(t)) {
+      if (SPECIAL.test(t) || isKaomoji(t) || /^\d*\.?\d+$/.test(t)) {
         if (seen.has(t)) dropped = true;
         else {
           seen.add(t);

@@ -91,7 +91,7 @@
 | src/api/client.ts | 只有真出了字才算「有新内容」 | readSseContent 回调片段；末尾无换行的行也解析 | #8 |
 | src/api/client.ts | function plainJsonContent | 开了流式但上游回普通 JSON 时按非流式取内容 | #8 |
 | src/autoTag/runner.ts | floor, // fork:流式时楼层上的实时折叠区 | 写 tag 请求带楼层 | #8 |
-| src/index.ts | bindFloorStreamPanels(); // fork:楼层上的流式实时折叠区 | 绑定楼层实时折叠区 | #8 |
+| src/index.ts | bindFloorStreamPanels()); // fork:楼层上的流式实时折叠区 | 绑定楼层实时折叠区 | #8 |
 | src/floor/PromptEditor.vue | <StreamView v-if="rewriting" /> | 重写时看实时输出 | #8 |
 | src/pages/batch/index.vue | <StreamView /> | 批量页实时输出 | #8 |
 | src/pages/settings/index.vue | 开了之后，正在写 tag 的楼层下面 | 流式说明 | #8 |
@@ -125,7 +125,7 @@
 | src/autoTag/runner.ts | opts.focus ? passageTaskNote(opts.focus) : '' | 同上：任务备注 | 挑一段生图 |
 | src/autoTag/runner.ts | opts.focus ? 'force' : undefined | 同上：出图标记用 force | 挑一段生图 |
 | src/autoTag/runner.ts | export async function requestFocusedTags | 同上：入口 | 挑一段生图 |
-| src/index.ts | bindPassageGenButtons(); | 楼层上的「挑一段生图」按钮 | 挑一段生图 |
+| src/index.ts | bindPassageGenButtons()); | 楼层上的「挑一段生图」按钮 | 挑一段生图 |
 | src/autoTag/runner.ts | import { pinFocusPosition, placeSlotTag, slotExtraUpdate } from '@/rewriteHint/move'; | 引入「挑段落后图挪到那段后面」 | 挑段落挪位置 |
 | src/autoTag/runner.ts | if (opts.focus) pinFocusPosition(plan.images, preparedTarget.segments, opts.focus); | 挑一段生图：图钉到所选段落后 | 挑段落挪位置 |
 | src/autoTag/runner.ts | return placeSlotTag(currentText, { chatId, floor, swipeId: markSwipeId, seq: slot.seq }, serializeImageTag(plan.images[0]), slot.hint); | 单槽重写挑了段落就把 tag 挪到那段后面 | 挑段落挪位置 |
@@ -135,7 +135,7 @@
 | src/state/settings.ts | freeOnly: boolean; | NAI「只用免费额度」设置字段 | 官方额度与 Anlas |
 | src/state/settings.ts | freeOnly: false, // fork:只用免费额度 | 同上：默认关 | 官方额度与 Anlas |
 | src/state/settings.ts | freeOnly: o.freeOnly === true, // fork:只用免费额度 | 同上：读设置 | 官方额度与 Anlas |
-| src/backends/nai.ts | import { assertNaiFreeAllowed } from '@/naiQuota/quota'; | 引入出图前额度检查 | 官方额度与 Anlas |
+| src/backends/nai.ts | import { assertNaiFreeAllowed, fetchSubscription, isOfficialUrl } from '@/naiQuota/quota'; | 引入出图前额度检查 | 官方额度与 Anlas |
 | src/backends/nai.ts | await assertNaiFreeAllowed(nai, params); | 会扣 Anlas 的图在发请求前拦下 | 官方额度与 Anlas |
 | src/pages/backend/panels/NaiPanel.vue | import NaiQuotaSection from '@/naiQuota/NaiQuotaSection.vue'; | NAI 页引入额度区块 | 官方额度与 Anlas |
 | src/pages/backend/panels/NaiPanel.vue | <NaiQuotaSection /> | NAI 页显示订阅、Anlas、每张费用和开关 | 官方额度与 Anlas |
@@ -144,12 +144,12 @@
 | src/st/messageEdit.ts | import { deferWhileGenerating } from '@/streamSafe/deferWhileGenerating'; | 引入「出字时推迟通知」 | 流式卡住 |
 | src/st/messageEdit.ts | // fork:流式输出期间推迟通知 | 写完 tag 时酒馆正在出字：事件等输出完再发，免得别的插件重绘聊天把流式卡住 | 流式卡住 |
 | src/st/messageEdit.ts | // fork:流式输出期间不整段重载 | 同上：本楼刷新失败时也不在出字途中整段重载聊天 | 流式卡住 |
-| src/autoTag/runner.ts | import { addFocusedTags, dropAddedMark, waitFloorIdle } from '@/rewriteHint/move'; | 引入「再加一张」 | 再加一张 |
+| src/autoTag/runner.ts | import { addFocusedTags, dropAddedMark, settleSeqStates, waitFloorIdle } from '@/rewriteHint/move'; | 引入「再加一张」 | 再加一张 |
 | src/autoTag/runner.ts | add?: boolean; | 运行选项：已有图的楼再加一张 | 再加一张 |
 | src/autoTag/runner.ts | && !opts.add) { | 同上：已有 tag 也放行 | 再加一张 |
 | src/autoTag/runner.ts | opts.add ? stripImageTags(rawSource) | 同上：分析去掉旧 tag 的正文 | 再加一张 |
-| src/autoTag/runner.ts | opts.add ? charTagsBeforeFloor(floor + 1) | 同上：角色库含本楼已建档 | 再加一张 |
-| src/autoTag/runner.ts | opts.add ? newCharsOnly(planChangeOps(plan), entriesBefore) | 同上：不改本楼已有角色，只收库里没有的新角色 | 再加一张 |
+| src/autoTag/runner.ts | keepFloorChars ? charTagsBeforeFloor(floor + 1) | 同上：角色库含本楼已建档 | 再加一张 |
+| src/autoTag/runner.ts | keepFloorChars ? newCharsOnly(planChangeOps(plan), entriesBefore) | 同上：不改本楼已有角色，只收库里没有的新角色 | 再加一张 |
 | src/autoTag/runner.ts | !opts.quiet && !opts.add && | 同上：不给原有图挂出图标记 | 再加一张 |
 | src/autoTag/runner.ts | // fork:加图等本楼正在出的图收尾再插 | 同上：等在出的图收尾 | 再加一张 |
 | src/autoTag/runner.ts | // fork:再加几张 | 同上：新 tag 各插到所选那组段落后 | 再加一张 |
@@ -171,7 +171,7 @@
 | src/pages/backend/panels/NaiPanel.vue | 关掉后出图也不再发正文里已有的自然语言 | 同上：开关说明 | 自然语言开关 |
 | src/state/settings.ts | fork:关着时出图也不发 tag 里已有的 nl | 同上：注释 | 自然语言开关 |
 | src/index.ts | import { bindModelArtistMemory } from '@/modelArtist/memory'; | 切 NAI 模型时画师串跟着切 | 切模型换画师串 |
-| src/index.ts | bindModelArtistMemory(); // fork:切模型时画师串跟着切 | 同上：启动时挂上 | 切模型换画师串 |
+| src/index.ts | bindModelArtistMemory()); // fork:切模型时画师串跟着切 | 同上：启动时挂上 | 切模型换画师串 |
 | src/floor/chatObserver.ts | import { beginFlush, endFlush, noteMutations } from '@/longChat/dirty'; | 长聊天楼层按钮只对账变过的楼 | 长聊天卡顿 |
 | src/floor/chatObserver.ts | noteMutations(records); // fork:长聊天只对账变过的楼 | 同上：记下哪几楼变了 | 长聊天卡顿 |
 | src/floor/chatObserver.ts | beginFlush(flushKey()); // fork:长聊天只对账变过的楼 | 同上：对账前定下要看哪几楼 | 长聊天卡顿 |
@@ -197,7 +197,7 @@
 | src/pages/backend/panels/ComfyUIPanel.vue | <TagSuggestArea | 同上 | 人物提示词联想 |
 | src/autoTag/runner.ts | // fork:重写/加图也收库里没有的新角色 | 单张重写、挑段落加图时，AI 新建的库里没有的角色也收下 | 重写补角色 |
 | src/autoTag/runner.ts | // fork:新角色记进本楼 | 同上：写回成功后记进这一楼并刷新角色库 | 重写补角色 |
-| src/autoTag/runner.ts | import { fixBookSlots, keepBookTags } from '@/bookImages/keep'; | 重新生成 tag 时书内插图不跟着删 | 书内插图 |
+| src/autoTag/runner.ts | import { fixBookSlots, generatedSlotSeqs, keepBookTags } from '@/bookImages/keep'; | 重新生成 tag 时书内插图不跟着删 | 书内插图 |
 | src/autoTag/runner.ts | opts.replace ? keepBookTags(currentText, text) : text | 同上：写回时把书内插图放回原位 | 书内插图 |
 | src/autoTag/runner.ts | if (opts.replace) await fixBookSlots(getContext(), floor, swipeId ?? 0); | 同上：书内插图的图片记录对上新序号 | 书内插图 |
 
@@ -235,6 +235,9 @@
 - `src/streamSafe/`：酒馆正在流式出字时，写完 tag 的楼层更新通知先排队，输出完再补发
 - `src/tagDict/`、`dict/tags.json`、`scripts/tagDict/`：标签库（4 万多个 Danbooru 标签和中文名，数据照搬 my-app 自然语言生图，含 GPL-3.0 的 BooruTagCart 译名，自用）。写 tag 前把正文里认识的中文词「中文=英文」附给 AI；AI 写完后纠正写法、去重；编辑提示词（画面 tag、负面、角色 tag）、角色库外貌字段、渠道固定提示词里中文 / 英文联想，框下面「− 1 +」给光标所在的 tag 加减权重（weight.ts，NAI 写成 1.3::tag::，其他 (tag:1.3)）；设置 → 标签库 里三个开关
 - `src/state/modelSwitch.ts`：图片浏览上方的「出图模型」下拉（NAI 模型和 ComfyUI 工作流放一起），读写的就是渠道页那几个设置，两边同步
+- `src/st/saveChat.ts`：单楼写回的存盘，酒馆可能放弃保存时（等满 1 秒）再存一次
+- `src/floor/chatRename.ts`：聊天改名后把图片记录里记的聊天名一起改掉，删图才删得到文件
+- `src/rewriteHint/seqStates.ts`：图换了序号（挪位置、中间加图、按画面放回原位）后，「不发自然语言」的勾和提示词历史跟着走
 - `src/fork.guard.test.ts`、本文件
 
 ## 合并原作者更新的步骤

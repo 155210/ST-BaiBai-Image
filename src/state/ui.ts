@@ -103,8 +103,12 @@ export const ui = reactive<UiState>({
   orbSize: settings.ui.orbSize,
 });
 
-// settings 跨设备同步值就绪后,把主题/导航回灌进 ui(覆盖 import 阶段的默认)
-onSettingsReady(() => {
+/**
+ * 把 settings.ui 的值灌进 ui。启动时回灌一次;导入设置(state/backup.ts)整体换掉 settings 之后
+ * 也要再灌一次——不然界面还是旧样子,而且下面的 watch 一有风吹草动就把旧值整份写回去,
+ * 刚导入的界面设置被冲掉。
+ */
+export function syncUiFromSettings(): void {
   ui.theme = validTheme(settings.ui.theme);
   ui.navPosition = validNav(settings.ui.navPosition);
   ui.navTapClose = settings.ui.navTapClose;
@@ -114,7 +118,10 @@ onSettingsReady(() => {
   ui.orbShape = validOrbShape(settings.ui.orbShape);
   ui.orbOpacity = settings.ui.orbOpacity;
   ui.orbSize = settings.ui.orbSize;
-});
+}
+
+// settings 跨设备同步值就绪后,把主题/导航回灌进 ui(覆盖 import 阶段的默认)
+onSettingsReady(syncUiFromSettings);
 
 // ui 改变 → 写回 settings.ui(由 settings 的 watch 防抖落盘、跨设备同步);activePage 仍存本机。
 watch(
