@@ -39,7 +39,9 @@ function onOverlayPointerDown(e: PointerEvent) {
 
 function onOverlayClick(e: MouseEvent) {
   const justOpened = performance.now() - lastOpenedAt < 350;
-  if (!justOpened && pressedOnOverlay && e.target === e.currentTarget) closePanel();
+  // fork:点空白处不关主面板(手机上老误触),只认右上角关闭、下滑抓手和 Esc
+  const maskCloses = false;
+  if (maskCloses && !justOpened && pressedOnOverlay && e.target === e.currentTarget) closePanel();
   pressedOnOverlay = false;
 }
 

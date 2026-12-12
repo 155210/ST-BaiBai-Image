@@ -9,7 +9,9 @@ import {
   filterSlots,
   type GalleryOrder,
   GALLERY_SIZES,
+  listCharacters,
   listSlots,
+  NO_CHARACTER,
   type GalleryFilter,
   type GallerySize,
   type GallerySlot,
@@ -19,6 +21,7 @@ import { parseFloorRange } from '@/batch/range';
 import { batchRange, galleryRange } from '@/batch/rangeStore';
 import type { BbiImageEntry } from '@/floor/storage';
 import { getContext } from '@/st/context';
+import { charTagLib } from '@/state/charTags';
 import { currentModel, modelOptions, setModel } from '@/state/modelSwitch';
 import GalleryItem from './GalleryItem.vue';
 import RangeField from './RangeField.vue';
@@ -111,6 +114,8 @@ async function load(): Promise<void> {
     error.value = reason instanceof Error ? reason.message : String(reason);
     return;
   }
+  // 换了聊天:上一个聊天选的人物不带过来
+  if (chatId.value !== (context.getCurrentChatId() ?? '')) character.value = '';
   chatId.value = context.getCurrentChatId() ?? '';
   slots.value = listSlots(chat, floors);
   page.value = 0;
@@ -124,10 +129,30 @@ async function load(): Promise<void> {
   }
 }
 
+/** fork:按人物筛选(查同一个人前后画得一不一致)。人物名单跟着聊天走,不记进本地。 */
+const character = ref('');
+const characters = computed(() => {
+  void tick.value;
+  return listCharacters(getContext()?.chat ?? [], slots.value, charTagLib.entries);
+});
+const characterOptions = computed(() => {
+  const { rows, none } = characters.value;
+  const options = [
+    { value: '', label: '全部人物' },
+    ...rows.map(row => ({ value: row.name, label: `${row.name}（${row.count} 张）` })),
+  ];
+  if (none && rows.length) options.push({ value: NO_CHARACTER, label: `没认出人物（${none} 张）` });
+  // 选着的人在这个范围里已经没有了(换了范围、改了提示词):选项留着,免得下拉框显示成空白
+  if (character.value && !options.some(option => option.value === character.value)) {
+    options.push({ value: character.value, label: `${character.value === NO_CHARACTER ? '没认出人物' : character.value}（0 张）` });
+  }
+  return options;
+});
+
 const list = computed(() => {
   void tick.value;
   const chat = getContext()?.chat ?? [];
-  return filterSlots(chat, slots.value, prefs.value.filter, prefs.value.order);
+  return filterSlots(chat, slots.value, prefs.value.filter, prefs.value.order, character.value, charTagLib.entries);
 });
 
 const perPage = computed(() => GALLERY_SIZES[prefs.value.size].page);
@@ -189,7 +214,7 @@ function setSize(size: GallerySize): void {
 }
 
 watch(
-  () => [prefs.value.filter, prefs.value.order],
+  () => [prefs.value.filter, prefs.value.order, character.value],
   () => {
     page.value = 0;
   },
@@ -198,7 +223,8 @@ watch(
 /** 只看没图 / 只看旧提示词时,一键把这些交给批量出图。 */
 const bulk = computed(() => {
   const filter = prefs.value.filter;
-  if ((filter !== 'none' && filter !== 'stale') || !list.value.length) return null;
+  // 批量出图按整楼跑,筛了人物时会把同楼别人的图也带上,所以这时不给一键按钮
+  if ((filter !== 'none' && filter !== 'stale') || !list.value.length || character.value) return null;
   return {
     mode: filter,
     floors: [...new Set(list.value.map(slot => slot.floor))].sort((a, b) => a - b),
@@ -274,6 +300,11 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div v-if="characters.rows.length || character" class="bbi-gmodel">
+      <span class="bbi-field-label">只看人物</span>
+      <BbiSelect v-model="character" :options="characterOptions" class="bbi-gmodel-select" aria-label="只看人物" />
+    </div>
+
     <p class="bbi-field-hint" :class="{ 'bbi-gerror': error }">
       <template v-if="error">{{ error }}</template>
       <template v-else-if="loading">检查图片文件…</template>
@@ -325,7 +356,7 @@ onUnmounted(() => {
           @open="entry => openImage(slot, entry)"
         />
         <p v-if="!pageSlots.length && !loading && !error" class="bbi-field-hint bbi-gempty">
-          这个范围里没有卡片。先在上面填楼层范围，再点「刷新列表」。
+          {{ character ? '这个范围里没有符合筛选的卡片，换个人物或筛选条件试试。' : '这个范围里没有卡片。先在上面填楼层范围，再点「刷新列表」。' }}
         </p>
       </div>
     </template>

@@ -13,7 +13,9 @@ import {
   readStore,
   type BbiImageEntry,
 } from '@/floor/storage';
+import { charTagLib, type CharTagEntry } from '@/state/charTags';
 import { closePanel } from '@/state/ui';
+import { detectCharacters } from './galleryChars';
 import { getContext, isAiStoryMessage, type STContext, type STMessage } from '@/st/context';
 import { parseImageTagContent, parseImageTags, type ImageTagContent } from '@/st/imageTagRegex';
 
@@ -103,13 +105,74 @@ export function slotLatestAt(chat: STMessage[], slot: GallerySlot): number {
   return latest;
 }
 
+/** 「按人物筛选」里的「没认出人物」:提示词里没写名字、也对不上角色库的卡片。 */
+export const NO_CHARACTER = '\u0000none';
+
+/** 每条消息解析一次:正文和角色库都没变就用上次的结果(列表每 1.5 秒重算一遍,几千张卡片也不卡)。 */
+const namesCache = new WeakMap<STMessage, { mes: string; lib: readonly CharTagEntry[]; names: string[][] }>();
+
+/**
+ * 这张卡片画了哪些人物;楼没了或认不出返回空数组。
+ * tag 里写了名字的用名字,没写的拿角色库的外貌词去对(见 galleryChars.ts)。
+ */
+export function slotCharacters(
+  chat: STMessage[],
+  slot: GallerySlot,
+  library: readonly CharTagEntry[] = charTagLib.entries,
+): string[] {
+  const message = chat[slot.floor];
+  if (!message || typeof message.mes !== 'string') return [];
+  let cached = namesCache.get(message);
+  if (!cached || cached.mes !== message.mes || cached.lib !== library) {
+    cached = {
+      mes: message.mes,
+      lib: library,
+      names: parseImageTags(message.mes).map(tag => detectCharacters(parseImageTagContent(tag), library)),
+    };
+    namesCache.set(message, cached);
+  }
+  return cached.names[slot.seq] ?? [];
+}
+
+export interface CharacterCount {
+  name: string;
+  count: number;
+}
+
+/** 范围里出现过的人物和各自的卡片数(多的在前,一样多按名字排);none = 没认出人物的卡片数。 */
+export function listCharacters(
+  chat: STMessage[],
+  slots: GallerySlot[],
+  library?: readonly CharTagEntry[],
+): { rows: CharacterCount[]; none: number } {
+  const counts = new Map<string, number>();
+  let none = 0;
+  for (const slot of slots) {
+    const names = slotCharacters(chat, slot, library);
+    if (!names.length) none++;
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const rows = [...counts].map(([name, count]) => ({ name, count }));
+  rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return { rows, none };
+}
+
+/** character:'' = 不按人物筛;NO_CHARACTER = 只看没认出人物的;其它 = 只看画了这个人的(合照也算)。 */
 export function filterSlots(
   chat: STMessage[],
   slots: GallerySlot[],
   filter: GalleryFilter,
   order: GalleryOrder,
+  character = '',
+  library?: readonly CharTagEntry[],
 ): GallerySlot[] {
-  const list = filter === 'all' ? slots : slots.filter(slot => readSlot(chat, slot)?.state === filter);
+  const byState = filter === 'all' ? slots : slots.filter(slot => readSlot(chat, slot)?.state === filter);
+  const list = !character
+    ? byState
+    : byState.filter(slot => {
+        const names = slotCharacters(chat, slot, library);
+        return character === NO_CHARACTER ? !names.length : names.includes(character);
+      });
   if (order === 'desc') return [...list].reverse();
   if (order === 'recent') {
     // 最近出图的在前;一样新(或都没图)的按楼层倒序
