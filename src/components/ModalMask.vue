@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /**
- * 弹窗遮罩外壳:统一承载各页弹窗的 .bbi-modal-mask 层 + 遮罩点击关闭。
+ * 弹窗遮罩外壳:统一承载各页弹窗的 .bbi-modal-mask 层。
+ * 点遮罩一律不关(本 fork):手机上很容易误触空白处把弹窗关掉,只认弹窗里自己的关闭/取消/完成按钮。
+ * close 事件保留给调用方的写法,这里不再发。
  *
  * Teleport 到 modalHost(.bbi-root 直接子级,在 .bbi-body 滚动容器之外):
  * 修复 iOS Safari 的老问题——「可滚动祖先内的 position:fixed 后代」会相对滚动内容、
@@ -17,16 +19,16 @@
  */
 import { modalHost } from '@/state/ui';
 
-const props = defineProps<{
+defineProps<{
   /** 弹窗是否显示 */
   open?: boolean;
   /** 叠加在其它弹窗之上(更高 z-index),如渠道弹窗里再开删除确认 */
   topLayer?: boolean;
-  /** 点遮罩不关:有大段输入的弹窗用,免得误触外面把填的内容丢了(只能点关闭/取消) */
+  /** 以前用来单独关掉「点遮罩关闭」;现在所有弹窗都不关,留着只为兼容调用方 */
   noMaskClose?: boolean;
 }>();
 
-const emit = defineEmits<{ (e: 'close'): void }>();
+defineEmits<{ (e: 'close'): void }>();
 </script>
 
 <template>
@@ -37,7 +39,6 @@ const emit = defineEmits<{ (e: 'close'): void }>();
         v-if="open"
         class="bbi-modal-mask"
         :class="{ 'bbi-modal-mask-top': topLayer }"
-        @mousedown.self="!props.noMaskClose && emit('close')"
       >
         <slot />
       </div>

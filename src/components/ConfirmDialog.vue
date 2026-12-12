@@ -69,7 +69,6 @@ function alt() {
         v-if="open"
         class="bbi-modal-mask"
         :class="{ 'bbi-modal-mask-top': topLayer }"
-        @mousedown.self="cancel"
       >
         <div class="bbi-modal bbi-modal-confirm" role="dialog" aria-modal="true" :aria-label="title">
           <header class="bbi-modal-head">
