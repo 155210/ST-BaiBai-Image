@@ -38,6 +38,8 @@
 | src/App.vue | import { useViewportFit } from '@/viewportFit/fit'; | 插件主面板也贴合手机实际屏幕，底下不露空 | 主面板底下空一截 |
 | src/App.vue | useViewportFit(overlayEl); | 同上 | 主面板底下空一截 |
 | src/App.vue | ref="overlayEl" | 同上：给遮罩挂 ref | 主面板底下空一截 |
+| src/App.vue | const maskCloses = false; | 点空白处不关主面板 | 手机上误触空白处就退出去了 |
+| src/components/ModalMask.vue | 点遮罩一律不关(本 fork) | 去掉遮罩的点击关闭 | 各弹窗误触空白处会关 |
 | src/api/client.ts | import { withKeepAwake } from '@/keepAlive/keepAlive'; | 写 tag 的请求期间后台保活 | 后台保活 |
 | src/api/client.ts | return withKeepAwake(() => requestCompletionAtUrl( | 同上：副 API | 后台保活 |
 | src/api/client.ts | return withKeepAwake(() => requestViaMainApiInner( | 同上：跟随主 API | 后台保活 |
@@ -238,6 +240,7 @@
 - `src/st/saveChat.ts`：单楼写回的存盘，酒馆可能放弃保存时（等满 1 秒）再存一次
 - `src/floor/chatRename.ts`：聊天改名后把图片记录里记的聊天名一起改掉，删图才删得到文件
 - `src/rewriteHint/seqStates.ts`：图换了序号（挪位置、中间加图、按画面放回原位）后，「不发自然语言」的勾和提示词历史跟着走
+- `src/batch/galleryChars.ts`：图片浏览「只看人物」认出一张图画了谁（tag 里写的名字，或拿角色库的外貌词去对），用来查同一个人前后画得一不一致
 - `src/fork.guard.test.ts`、本文件
 
 ## 合并原作者更新的步骤
