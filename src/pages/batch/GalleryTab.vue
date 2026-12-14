@@ -21,7 +21,6 @@ import { parseFloorRange } from '@/batch/range';
 import { batchRange, galleryRange } from '@/batch/rangeStore';
 import type { BbiImageEntry } from '@/floor/storage';
 import { getContext } from '@/st/context';
-import { charTagLib } from '@/state/charTags';
 import { currentModel, modelOptions, setModel } from '@/state/modelSwitch';
 import GalleryItem from './GalleryItem.vue';
 import RangeField from './RangeField.vue';
@@ -133,7 +132,7 @@ async function load(): Promise<void> {
 const character = ref('');
 const characters = computed(() => {
   void tick.value;
-  return listCharacters(getContext()?.chat ?? [], slots.value, charTagLib.entries);
+  return listCharacters(getContext()?.chat ?? [], slots.value);
 });
 const characterOptions = computed(() => {
   const { rows, none } = characters.value;
@@ -141,10 +140,10 @@ const characterOptions = computed(() => {
     { value: '', label: '全部人物' },
     ...rows.map(row => ({ value: row.name, label: `${row.name}（${row.count} 张）` })),
   ];
-  if (none && rows.length) options.push({ value: NO_CHARACTER, label: `没认出人物（${none} 张）` });
+  if (none && rows.length) options.push({ value: NO_CHARACTER, label: `没写角色（${none} 张）` });
   // 选着的人在这个范围里已经没有了(换了范围、改了提示词):选项留着,免得下拉框显示成空白
   if (character.value && !options.some(option => option.value === character.value)) {
-    options.push({ value: character.value, label: `${character.value === NO_CHARACTER ? '没认出人物' : character.value}（0 张）` });
+    options.push({ value: character.value, label: `${character.value === NO_CHARACTER ? '没写角色' : character.value}（0 张）` });
   }
   return options;
 });
@@ -152,7 +151,7 @@ const characterOptions = computed(() => {
 const list = computed(() => {
   void tick.value;
   const chat = getContext()?.chat ?? [];
-  return filterSlots(chat, slots.value, prefs.value.filter, prefs.value.order, character.value, charTagLib.entries);
+  return filterSlots(chat, slots.value, prefs.value.filter, prefs.value.order, character.value);
 });
 
 const perPage = computed(() => GALLERY_SIZES[prefs.value.size].page);

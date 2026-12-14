@@ -13,9 +13,7 @@ import {
   readStore,
   type BbiImageEntry,
 } from '@/floor/storage';
-import { charTagLib, type CharTagEntry } from '@/state/charTags';
 import { closePanel } from '@/state/ui';
-import { detectCharacters } from './galleryChars';
 import { getContext, isAiStoryMessage, type STContext, type STMessage } from '@/st/context';
 import { parseImageTagContent, parseImageTags, type ImageTagContent } from '@/st/imageTagRegex';
 
@@ -105,29 +103,26 @@ export function slotLatestAt(chat: STMessage[], slot: GallerySlot): number {
   return latest;
 }
 
-/** 「按人物筛选」里的「没认出人物」:提示词里没写名字、也对不上角色库的卡片。 */
+/** 「按人物筛选」里的「没写角色」:tag 里没有 <characters> 的卡片。 */
 export const NO_CHARACTER = '\u0000none';
 
-/** 每条消息解析一次:正文和角色库都没变就用上次的结果(列表每 1.5 秒重算一遍,几千张卡片也不卡)。 */
-const namesCache = new WeakMap<STMessage, { mes: string; lib: readonly CharTagEntry[]; names: string[][] }>();
+/** 每条消息解析一次:正文没变就用上次的结果(列表每 1.5 秒重算一遍,几千张卡片也不卡)。 */
+const namesCache = new WeakMap<STMessage, { mes: string; names: string[][] }>();
 
 /**
- * 这张卡片画了哪些人物;楼没了或认不出返回空数组。
- * tag 里写了名字的用名字,没写的拿角色库的外貌词去对(见 galleryChars.ts)。
+ * 这张卡片写了哪些角色:只认 tag 里 <characters> 的名字,也就是大图下面「角色: xx」那几行。
+ * 不拿外貌词去猜(试过,发色眼睛一样的人会混进来)。楼没了或没写返回空数组。
  */
-export function slotCharacters(
-  chat: STMessage[],
-  slot: GallerySlot,
-  library: readonly CharTagEntry[] = charTagLib.entries,
-): string[] {
+export function slotCharacters(chat: STMessage[], slot: GallerySlot): string[] {
   const message = chat[slot.floor];
   if (!message || typeof message.mes !== 'string') return [];
   let cached = namesCache.get(message);
-  if (!cached || cached.mes !== message.mes || cached.lib !== library) {
+  if (!cached || cached.mes !== message.mes) {
     cached = {
       mes: message.mes,
-      lib: library,
-      names: parseImageTags(message.mes).map(tag => detectCharacters(parseImageTagContent(tag), library)),
+      names: parseImageTags(message.mes).map(tag => [
+        ...new Set(parseImageTagContent(tag).characters.map(character => character.name.trim()).filter(Boolean)),
+      ]),
     };
     namesCache.set(message, cached);
   }
@@ -139,16 +134,12 @@ export interface CharacterCount {
   count: number;
 }
 
-/** 范围里出现过的人物和各自的卡片数(多的在前,一样多按名字排);none = 没认出人物的卡片数。 */
-export function listCharacters(
-  chat: STMessage[],
-  slots: GallerySlot[],
-  library?: readonly CharTagEntry[],
-): { rows: CharacterCount[]; none: number } {
+/** 范围里出现过的人物和各自的卡片数(多的在前,一样多按名字排);none = 没写角色的卡片数。 */
+export function listCharacters(chat: STMessage[], slots: GallerySlot[]): { rows: CharacterCount[]; none: number } {
   const counts = new Map<string, number>();
   let none = 0;
   for (const slot of slots) {
-    const names = slotCharacters(chat, slot, library);
+    const names = slotCharacters(chat, slot);
     if (!names.length) none++;
     for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
@@ -157,20 +148,19 @@ export function listCharacters(
   return { rows, none };
 }
 
-/** character:'' = 不按人物筛;NO_CHARACTER = 只看没认出人物的;其它 = 只看画了这个人的(合照也算)。 */
+/** character:'' = 不按人物筛;NO_CHARACTER = 只看没写角色的;其它 = 只看画了这个人的(合照也算)。 */
 export function filterSlots(
   chat: STMessage[],
   slots: GallerySlot[],
   filter: GalleryFilter,
   order: GalleryOrder,
   character = '',
-  library?: readonly CharTagEntry[],
 ): GallerySlot[] {
   const byState = filter === 'all' ? slots : slots.filter(slot => readSlot(chat, slot)?.state === filter);
   const list = !character
     ? byState
     : byState.filter(slot => {
-        const names = slotCharacters(chat, slot, library);
+        const names = slotCharacters(chat, slot);
         return character === NO_CHARACTER ? !names.length : names.includes(character);
       });
   if (order === 'desc') return [...list].reverse();

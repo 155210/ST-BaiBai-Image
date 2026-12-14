@@ -5,7 +5,6 @@ vi.mock('@/st/images', () => ({
 }));
 
 import { checkSlotFiles, filterSlots, listCharacters, listSlots, NO_CHARACTER, readSlot, slotCharacters } from '@/batch/gallery';
-import { emptyCharFields, type CharTagEntry } from '@/state/charTags';
 import { isImageMissing, resetMissingImages } from '@/floor/missingImages';
 import { BBI_IMAGE_EXTRA_KEY, promptHash } from '@/floor/storage';
 import type { STMessage } from '@/st/context';
@@ -105,52 +104,31 @@ describe('checkSlotFiles', () => {
 });
 
 describe('按人物筛选', () => {
-  const person = (name: string, fields: Partial<CharTagEntry['fields']>, extra: Partial<CharTagEntry> = {}): CharTagEntry => ({
-    name,
-    fields: { ...emptyCharFields(), ...fields },
-    raw: '',
-    nl: '',
-    source: 'ai',
-    desc: '',
-    history: [],
-    ...extra,
-  });
-  const library = [
-    person('美铃', { sex: '1girl', hair: 'long black hair', eyes: 'red eyes', outfit: 'school uniform' }),
-    person(
-      '阿澈',
-      { sex: '1boy', hair: 'short silver hair', eyes: 'blue eyes' },
-      { history: [{ field: 'hair', from: 'short brown hair', to: 'short silver hair', reason: '', floor: 3, at: 1 }] },
-    ),
-    person('路人', { sex: '1girl', hair: 'black hair' }),
-  ];
-  const NAMED = '<bbi_image>2girls, park<characters>[{"name":"小夏","tag":"1girl, blonde hair"}]</characters></bbi_image>';
-  const WHOLE = '<bbi_image>1girl, long black hair, red eyes, school uniform, classroom</bbi_image>';
-  // 衣服换了,整条对不上,靠发型 + 眼睛认;阿澈是染发前的旧发色
-  const LOOSE = '<bbi_image>1girl, Long Black Hair,red eyes, swimsuit, 1boy, short brown hair, blue eyes, beach</bbi_image>';
-  const NOBODY = '<bbi_image>scenery, black hair ornament shop</bbi_image>';
-  const people: STMessage[] = [aiFloor(`${NAMED} x ${WHOLE}`), aiFloor(LOOSE), aiFloor(NOBODY)];
-  const slots = listSlots(people, [0, 1, 2]);
+  const tag = (base: string, names: string[]) =>
+    `<bbi_image>${base}<characters>${JSON.stringify(names.map(name => ({ name, tag: '1girl, black hair, yellow eyes' })))}</characters></bbi_image>`;
+  const BOTH = tag('2girls, bedroom', ['干真子', '美铃']);
+  const ONE = tag('1girl, park', ['美铃']);
+  // 外貌词和上面一模一样,但没写角色名:不算任何人的图
+  const LOOKALIKE = '<bbi_image>1girl, black hair, yellow eyes, maid</bbi_image>';
+  const people: STMessage[] = [aiFloor(`${BOTH} x ${ONE}`), aiFloor(LOOKALIKE)];
+  const slots = listSlots(people, [0, 1]);
 
-  it('用 tag 里写的名字,没写的拿角色库的外貌词去对', () => {
-    expect(slotCharacters(people, slots[0], library)).toEqual(['小夏']);
-    expect(slotCharacters(people, slots[1], library)).toEqual(['美铃']);
-    expect(slotCharacters(people, slots[2], library)).toEqual(['美铃', '阿澈']);
-    // 只对上发型一项的不算
-    expect(slotCharacters(people, slots[3], library)).toEqual([]);
+  it('只认 tag 里写的角色名,不按外貌词猜', () => {
+    expect(slotCharacters(people, slots[0])).toEqual(['干真子', '美铃']);
+    expect(slotCharacters(people, slots[1])).toEqual(['美铃']);
+    expect(slotCharacters(people, slots[2])).toEqual([]);
   });
   it('列出人物和张数,筛出某个人的图', () => {
-    expect(listCharacters(people, slots, library)).toEqual({
+    expect(listCharacters(people, slots)).toEqual({
       rows: [
         { name: '美铃', count: 2 },
-        { name: '小夏', count: 1 },
-        { name: '阿澈', count: 1 },
+        { name: '干真子', count: 1 },
       ],
       none: 1,
     });
-    expect(filterSlots(people, slots, 'all', 'asc', '美铃', library)).toEqual([slots[1], slots[2]]);
-    expect(filterSlots(people, slots, 'all', 'desc', '阿澈', library)).toEqual([slots[2]]);
-    expect(filterSlots(people, slots, 'all', 'asc', NO_CHARACTER, library)).toEqual([slots[3]]);
-    expect(filterSlots(people, slots, 'all', 'asc', '', library)).toEqual(slots);
+    expect(filterSlots(people, slots, 'all', 'asc', '干真子')).toEqual([slots[0]]);
+    expect(filterSlots(people, slots, 'all', 'desc', '美铃')).toEqual([slots[1], slots[0]]);
+    expect(filterSlots(people, slots, 'all', 'asc', NO_CHARACTER)).toEqual([slots[2]]);
+    expect(filterSlots(people, slots, 'all', 'asc', '')).toEqual(slots);
   });
 });
