@@ -240,6 +240,7 @@
 - `src/st/saveChat.ts`：单楼写回的存盘，酒馆可能放弃保存时（等满 1 秒）再存一次
 - `src/floor/chatRename.ts`：聊天改名后把图片记录里记的聊天名一起改掉，删图才删得到文件
 - `src/rewriteHint/seqStates.ts`：图换了序号（挪位置、中间加图、按画面放回原位）后，「不发自然语言」的勾和提示词历史跟着走
+- `src/rewriteHint/multiDraft.ts`：「一起改这层的图」里填的要求存在本地，改失败、点取消、页面被杀了再打开还在，改成功或点「清空」才删
 - `src/fork.guard.test.ts`、本文件
 
 ## 合并原作者更新的步骤

@@ -11,6 +11,7 @@ import { isCurrentChatExcluded, settings } from '@/state/settings';
 import { slotThumb } from './floorPassageGen';
 import MultiRewriteDialog from './MultiRewriteDialog.vue';
 import { setSlotNoNl, slotNoNl } from '@/nlSwitch/perSlot';
+import { multiDraftFrom, multiDraftKey, multiDraftPick, readMultiDraft, saveMultiDraft } from './multiDraft';
 import type { SlotEdit } from './multiRewrite';
 import { repositionFloor } from './reposition';
 import { textBeforeImage, type ImageContextText } from '@/imageContext/before';
@@ -41,6 +42,13 @@ export interface SlotItem {
   names: string[];
 }
 
+/** 上次在这一楼填了没改成的要求(multiDraft.ts),打开时带回来。 */
+export interface MultiInitial {
+  hints: string[];
+  common: string;
+  who: string;
+}
+
 function setRunning(button: HTMLElement, running: boolean): void {
   button.dataset.running = running ? '1' : '';
   button.classList.toggle(ICON_CLASS, !running);
@@ -53,6 +61,8 @@ function openDialog(
   items: SlotItem[],
   onSubmit: (edits: SlotEdit[], noNl: boolean[]) => void,
   onReposition: () => void,
+  initial?: MultiInitial,
+  onDraft?: (hints: string[], common: string, who: string) => void,
 ): void {
   const root = document.getElementById(HOST_ID)?.shadowRoot;
   if (!root) return;
@@ -81,6 +91,8 @@ function openDialog(
         items,
         configured: backendStatus().configured,
         closing,
+        initial,
+        onDraft,
         onClose: close,
         onSubmit: (edits: SlotEdit[], noNl: boolean[]) => {
           if (closing) return;
@@ -129,11 +141,21 @@ export function openMultiRewriteFor(floor: number, button?: HTMLElement, onDone?
     toastr.info(parseImageTags(message.mes ?? '').length ? '本楼只有书内插图，没有柏宝绘生成的图可改' : '本楼还没有图', '柏宝绘');
     return;
   }
+  // 填的要求存在本地:改失败、点取消、页面被杀了都还在,改成功才删
+  const draftKey = multiDraftKey(at.chatId, floor, at.swipeId);
+  const draftSlots = items.map(item => ({ seq: item.seq, tag: tags[item.seq] ?? '' }));
+  const initial = multiDraftPick(readMultiDraft(draftKey), draftSlots);
+  const onDraft = (hints: string[], common: string, who: string) =>
+    saveMultiDraft(draftKey, multiDraftFrom(draftSlots, hints, common, who));
   openDialog(floor, items, (edits, noNl) => {
     items.forEach((item, i) => setSlotNoNl({ ...at, seq: item.seq }, noNl[i] ?? false));
     if (button) setRunning(button, true);
     void requestManySlotTags(floor, edits)
-      .then(outcome => onDone?.(outcome))
+      .then(outcome => {
+        if (outcome.kind === 'written') saveMultiDraft(draftKey, undefined);
+        else if (outcome.kind !== 'none') toastr.info(`第 ${floor} 楼这次没改成，填的要求还留着，再点「一起改这层的图」可以直接重发`, '柏宝绘');
+        onDone?.(outcome);
+      })
       .finally(() => button && setRunning(button, false));
   }, () => {
     if (button) setRunning(button, true);
@@ -151,7 +173,7 @@ export function openMultiRewriteFor(floor: number, button?: HTMLElement, onDone?
       })
       .catch(error => toastr.error(`没放回原位：${error instanceof Error ? error.message : String(error)}`, '柏宝绘'))
       .finally(() => button && setRunning(button, false));
-  });
+  }, initial, onDraft);
 }
 
 function createButton(): HTMLDivElement {

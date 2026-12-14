@@ -5,7 +5,7 @@ import BbiTextarea from '@/components/BbiTextarea.vue';
 import Icon from '@/components/Icon.vue';
 import ModalMask from '@/components/ModalMask.vue';
 
-import type { SlotItem } from './floorMultiRewrite';
+import type { MultiInitial, SlotItem } from './floorMultiRewrite';
 import { combineSlotEdits, type SlotEdit } from './multiRewrite';
 import { slotHasName, slotNameChips, splitNames, toggleName } from './slotFilter';
 
@@ -18,6 +18,10 @@ const props = defineProps<{
   items: SlotItem[];
   configured: boolean;
   closing?: boolean;
+  /** 上次填了没改成的要求 */
+  initial?: MultiInitial;
+  /** 填的东西变了就叫一次,由调用方存起来 */
+  onDraft?: (hints: string[], common: string, who: string) => void;
 }>();
 
 const emit = defineEmits<{
@@ -29,11 +33,13 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(false);
-const hints = ref<string[]>(props.items.map(() => ''));
-const common = ref('');
+const hints = ref<string[]>(props.items.map((_, i) => props.initial?.hints[i] ?? ''));
+const common = ref(props.initial?.common ?? '');
+/** 打开时带回了上次的要求:提示一句,点「清空」可以重来 */
+const restored = ref(!!props.initial);
 const noNl = ref<boolean[]>(props.items.map(item => item.noNl));
 /** 按人物筛(可以选好几个人):只列出现了其中任何一个人的图,底下的共同要求也只改这几张。 */
-const who = ref('');
+const who = ref(props.initial?.who ?? '');
 const chips = computed(() => slotNameChips(props.items));
 const shown = computed(() => props.items.map(item => slotHasName(item, who.value)));
 const shownSeqs = computed(() => new Set(props.items.filter((_, i) => shown.value[i]).map(item => item.seq)));
@@ -53,6 +59,15 @@ const filled = computed(() =>
     filtering.value ? shownSeqs.value : undefined,
   ),
 );
+
+watch([hints, common, who], () => props.onDraft?.([...hints.value], common.value, who.value), { deep: true });
+
+function clearAll(): void {
+  hints.value = props.items.map(() => '');
+  common.value = '';
+  who.value = '';
+  restored.value = false;
+}
 
 watch(
   () => props.closing,
@@ -87,7 +102,8 @@ onBeforeUnmount(() => {
           <Icon name="close" />
         </button>
       </header>
-      <p class="bbi-multi-rewrite__tip">给要改的那几张写修改要求，留空的不动；每张都要改的写在最下面。几张一起只问一次 AI，改完一起重新出图，旧图留在卡片历史里。</p>
+      <p class="bbi-multi-rewrite__tip">给要改的那几张写修改要求，留空的不动；每张都要改的写在最下面。几张一起只问一次 AI，改完一起重新出图，旧图留在卡片历史里。填的要求会自动存着，没改成或关掉了再打开还在。</p>
+      <p v-if="restored" class="bbi-multi-rewrite__tip">已带上上次在这一楼填的要求，可以直接再发；想重填点左下角「清空」。</p>
       <div class="bbi-multi-rewrite__filter">
         <label class="bbi-multi-rewrite__filter-row">
           <span class="bbi-modal-label">只看出现了谁（可以选好几个人）</span>
@@ -152,8 +168,9 @@ onBeforeUnmount(() => {
         >
           按画面放回原位
         </button>
+        <button class="bbi-btn" type="button" title="清掉填好的要求，重新填" @click="clearAll">清空</button>
         <span class="bbi-multi-rewrite__spacer"></span>
-        <button class="bbi-btn" type="button" @click="emit('close')">取消</button>
+        <button class="bbi-btn" type="button" title="关掉弹窗，填的要求会留着" @click="emit('close')">取消</button>
         <button
           class="bbi-btn bbi-btn-primary"
           type="button"
