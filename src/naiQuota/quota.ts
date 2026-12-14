@@ -115,10 +115,18 @@ export function parseSubscription(data: unknown, now = Date.now()): NaiQuota {
   };
 }
 
-/** 一张图大约扣多少 Anlas(官方前端的公式;不含 vibe 编码等额外费用)。 */
-export function anlasCost(width: number, height: number, steps: number, samples = 1): number {
-  const pixels = width * height;
-  const each = Math.ceil(2.951823174884865e-6 * pixels + 5.753298233447344e-7 * pixels * steps);
+/** V5 的出图价是同尺寸同步数 V4.5 的 1.5 倍。 */
+const V5_COST_FACTOR = 1.5;
+
+/**
+ * 一张图大约扣多少 Anlas(官方前端的公式;不含 vibe 编码、角色参考等额外费用)。
+ * V5 在 V4.5 的价上乘 1.5 再向上取整:832×1216、23 步是 ceil(17 × 1.5) = 26,和实扣一致。
+ * 以前没乘这个系数,面板写 17、实际扣 26。
+ */
+export function anlasCost(width: number, height: number, steps: number, samples = 1, model?: string): number {
+  const pixels = Math.max(width * height, 65536);
+  const base = Math.ceil(2.951823174884865e-6 * pixels + 5.753298233447344e-7 * pixels * steps);
+  const each = isNaiV5(model) ? Math.ceil(base * V5_COST_FACTOR) : base;
   return Math.max(2, each) * samples;
 }
 
@@ -148,7 +156,7 @@ export interface GenEstimate {
 
 export function estimateGen(quota: NaiQuota, width: number, height: number, steps: number, model?: string): GenEstimate {
   const free = isFreeGen(quota, width, height, steps, 1, model);
-  return { width, height, steps, free, cost: free ? 0 : anlasCost(width, height, steps) };
+  return { width, height, steps, free, cost: free ? 0 : anlasCost(width, height, steps, 1, model) };
 }
 
 /** 竖图、横图两种画幅各估一次(尺寸写错的那格跳过)。 */
@@ -271,7 +279,7 @@ export async function assertNaiFreeAllowed(
     ? `超出免费范围（${describeFreeLimits(quota)}）`
     : `${quota.tierName}${quota.active ? '' : '（未激活）'}没有免费出图额度`;
   throw new Error(
-    `${FREE_ONLY_TAG}这张 ${width}×${height}、${steps} 步会扣约 ${anlasCost(width, height, steps, samples)} Anlas：${reason}。已开启「只用免费额度」，没有出图`,
+    `${FREE_ONLY_TAG}这张 ${width}×${height}、${steps} 步会扣约 ${anlasCost(width, height, steps, samples, nai.model)} Anlas：${reason}。已开启「只用免费额度」，没有出图`,
   );
 }
 

@@ -155,7 +155,7 @@ export function classifyGen(meta: Pick<GenerationMeta, 'backend' | 'model' | 'wi
   if (!isOfficialUrl(nai.url) || !quota || quotaState.key !== nai.key.trim()) return { backend: 'nai', model, free: null, anlas: 0 };
   const steps = Number(meta.params?.steps) || nai.steps;
   const free = isFreeGen(quota, meta.width, meta.height, steps, 1, meta.model);
-  return { backend: 'nai', model, free, anlas: free ? 0 : anlasCost(meta.width, meta.height, steps) };
+  return { backend: 'nai', model, free, anlas: free ? 0 : anlasCost(meta.width, meta.height, steps, 1, meta.model) };
 }
 
 export function addGen(kind: GenKind, now = Date.now()): void {
