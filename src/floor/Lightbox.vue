@@ -151,8 +151,8 @@ const promptText = computed(() => (props.prompt ?? '').trim());
        而 lightbox.ts 的容器挂在 shadow root 顶层、在 .bbi-root 之外拿不到变量。
        与 ConfirmDialog 同款手法。 -->
   <Teleport :to="modalHost" :disabled="!modalHost">
-    <!-- 遮罩自身承接关闭点击;图片与操作栏 stop 掉,避免误关 -->
-    <div ref="lightboxEl" class="bbi-lightbox" @click="emit('close')">
+    <!-- fork:点空白处不关(手机上点左右箭头点歪了就整个退出去了),只认右上角 X 和 Esc -->
+    <div ref="lightboxEl" class="bbi-lightbox">
       <div class="bbi-lightbox__bar" @click.stop>
         <button class="bbi-lb-btn" type="button" title="保存图片" @click="save">
           <Icon name="download" :size="18" />
@@ -185,7 +185,6 @@ const promptText = computed(() => (props.prompt ?? '').trim());
         ref="stage"
         class="bbi-lightbox__stage"
         :data-zoomed="zoomed ? '1' : ''"
-        @click.stop="emit('close')"
       >
         <img
           class="bbi-lightbox__img"
