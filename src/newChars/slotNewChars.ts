@@ -10,24 +10,40 @@ import {
 } from '@/state/charTags';
 
 /**
- * fork:单张重写 / 挑段落加图时,AI 给库里没有的人建档也要收下。
+ * fork:单张重写 / 挑段落加图 / 挑段落重画时,AI 报的角色变化也要收下。
  *
- * 上游在这两条路上把 AI 的 changes 全扔了(怕首次分析建过的档再建一遍)。可用户常常
- * 就是让它「把缺的人补进角色库」,AI 照做了,结果一个都没进库。这里只放行一种:
- * 「新建」且名字在本楼为止的库里确实没有;改已有角色的字段照旧不收。
+ * 上游在这几条路上把 AI 的 changes 全扔了(怕首次分析建过的档再建一遍)。可用户常常
+ * 就是让它「把缺的人补进角色库」,或者正好挑中了角色变样(变矮、剪发)的那段,AI 照做了,
+ * 结果库里一点没变。这里放行两种:
+ * - 「新建」且名字在本楼为止的库里确实没有;
+ * - 改库里已有角色的某一栏,且新值和库里现在的不一样(一样的就是重复,不收)。
  */
 
 const key = (name: string) => name.trim().toLowerCase();
 
-/** 只留库里没有的新角色建档(同一次里重复建同一个人只算一次)。 */
-export function newCharsOnly(ops: PositionedCharOp[], known: { name: string }[]): PositionedCharOp[] {
-  const seen = new Set(known.map(entry => key(entry.name)));
+type KnownEntry = { name: string; fields?: Partial<Record<string, string>>; raw?: string; nl?: string };
+
+function currentValue(entry: KnownEntry, field: string): string {
+  if (field === 'raw') return entry.raw ?? '';
+  if (field === 'nl') return entry.nl ?? '';
+  return entry.fields?.[field] ?? '';
+}
+
+/** 留下库里没有的新角色建档,以及对已有角色真正有变化的字段更新(同一次里重复建同一个人只算一次)。 */
+export function slotCharOps(ops: PositionedCharOp[], known: KnownEntry[]): PositionedCharOp[] {
+  const byKey = new Map(known.map(entry => [key(entry.name), entry]));
+  const created = new Set<string>();
   return ops.filter(item => {
-    if (item.op.kind !== 'new') return false;
     const k = key(item.op.name);
-    if (!k || seen.has(k)) return false;
-    seen.add(k);
-    return true;
+    if (!k) return false;
+    if (item.op.kind === 'new') {
+      if (byKey.has(k) || created.has(k)) return false;
+      created.add(k);
+      return true;
+    }
+    const entry = byKey.get(k);
+    if (!entry) return created.has(k); // 同一次输出里刚建的人,紧接着的变化照收
+    return currentValue(entry, item.op.field).trim() !== item.op.value.trim();
   });
 }
 
@@ -37,7 +53,7 @@ export function mergeFloorOps(existing: { swipe: number; ops: CharTagAutoOp[] } 
   return [...kept, ...ops];
 }
 
-/** 正文写回成功后,把新角色记进这一楼并落盘,再刷新角色库。 */
+/** 正文写回成功后,把新角色和角色变化记进这一楼并落盘,再刷新角色库。 */
 export async function saveNewChars(floor: number, swipe: number, ops: CharTagAutoOp[]): Promise<void> {
   if (!ops.length) return;
   const ctx = getContext();
@@ -47,5 +63,8 @@ export async function saveNewChars(floor: number, swipe: number, ops: CharTagAut
   message.extra = { ...(message.extra ?? {}), [BBI_CHAR_EXTRA_KEY]: delta };
   recomputeCharTags();
   await saveChatSurely(ctx);
-  toastr.info(`已把 ${ops.map(op => op.name).join('、')} 加进本聊天的角色库`, '柏宝绘');
+  const added = ops.filter(op => op.kind === 'new').map(op => op.name);
+  const changed = [...new Set(ops.filter(op => op.kind === 'set').map(op => op.name))];
+  if (added.length) toastr.info(`已把 ${added.join('、')} 加进本聊天的角色库`, '柏宝绘');
+  if (changed.length) toastr.info(`已按剧情更新 ${changed.join('、')} 的角色档案`, '柏宝绘');
 }
