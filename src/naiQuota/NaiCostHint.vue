@@ -4,7 +4,7 @@ import { computed, onMounted } from 'vue';
 import { activeNaiEndpoint, effectiveNai, settings } from '@/state/settings';
 
 import { recentDays } from './daily';
-import { batteryImages, estimateBoth, isNaiV5, isOfficialUrl, quotaState, refreshNaiQuota } from './quota';
+import { describeBatteryLeft, estimateBoth, isNaiV5, isOfficialUrl, quotaState, refreshNaiQuota } from './quota';
 
 /** 批量页出图前的一行提示:NAI 官方每张免费还是扣 Anlas、余额多少(本 fork 独有)。 */
 
@@ -20,7 +20,7 @@ const text = computed(() => {
     model: settings.nai.model,
   }).map(e => `${e.label}${e.free ? '免费' : `每张约 ${e.cost} Anlas`}`);
   const anlas = q.anlas === null ? '' : ` · Anlas ${q.anlas.toLocaleString()}`;
-  const battery = q.battery && isNaiV5(settings.nai.model) ? ` · Opus 免费额度 ${q.battery.empty ? '已用完' : `${Math.round(q.battery.percent)}%（约 ${batteryImages(q.battery.percent)} 张）`}` : '';
+  const battery = q.battery && isNaiV5(settings.nai.model) ? ` · Opus 免费额度 ${q.battery.empty ? '已用完' : describeBatteryLeft(q.battery).replace(/^剩 /, '')}` : '';
   const today = recentDays(1)[0].total;
   return `NAI 官方 ${q.tierName}${anlas}${battery} · ${parts.join('、')}${today ? ` · 今天已出 ${today} 张` : ''}`;
 });

@@ -83,7 +83,7 @@ watch(() => [activeNaiEndpoint().id, activeNaiEndpoint().key], refresh);
       </div>
 
       <template v-if="quota">
-        <div v-if="quota.battery" class="nq-bar" :title="`${Math.round(quota.battery.percent)}%`">
+        <div v-if="quota.battery" class="nq-bar" :title="quota.battery.extraPercent > 0 ? `${Math.round(quota.battery.percent)}% + 额外 ${Math.round(quota.battery.extraPercent)}%` : `${Math.round(quota.battery.percent)}%`">
           <div class="nq-bar-fill" :style="{ width: `${quota.battery.percent}%` }"></div>
         </div>
         <p v-if="refill" class="nq-refill">{{ refill }}</p>
@@ -91,7 +91,7 @@ watch(() => [activeNaiEndpoint().id, activeNaiEndpoint().key], refresh);
           免费出图范围：{{ quota.freeLimits.length ? describeFreeLimits(quota) + '，一次 1 张' : '没有（只有 Opus 订阅有免费出图）' }}
         </p>
         <p v-if="quota.battery" class="bbi-field-hint">
-          Opus 出 V5 不扣 Anlas，但会耗这个额度（官方「利用上限」），会随时间自动回复；用完后再出 V5 就照常扣 Anlas。
+          Opus 出 V5 不扣 Anlas，但会耗这个额度（官方「利用上限」），会随时间自动回复；常规额度用完会接着用额外额度（官网「Extra Usage」），两样都用完后再出 V5 才照常扣 Anlas。
           张数按官网口径估（1% 约 17 张，1024×1024 以内、28 步以内）。
           <template v-if="!isNaiV5(settings.nai.model)">当前模型不是 V5，不耗这个额度。</template>
         </p>

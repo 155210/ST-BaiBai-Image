@@ -47,9 +47,14 @@ export interface NaiQuota {
  * 电量用完后再出 V5 就照常扣 Anlas。只管 V5,其他模型不耗电。
  */
 export interface NaiBattery {
-  /** 剩余百分比 */
+  /** 常规电量剩余百分比(不含额外电量) */
   percent: number;
-  /** 用完了(或透支):出 V5 会扣 Anlas */
+  /**
+   * 额外电量(官网「Extra Usage」,Opus Usage Boost 买的,usage.purchasedPercent):
+   * 常规电量用完后接着用,也不扣 Anlas。旧的返回里没有,按 0 算。
+   */
+  extraPercent: number;
+  /** 常规电量和额外电量都用完了(或透支且没有额外电量):出 V5 会扣 Anlas */
   empty: boolean;
   /** 再回 1% 还要多少秒;没给返回 null */
   secondsToNext: number | null;
@@ -92,12 +97,16 @@ export function parseSubscription(data: unknown, now = Date.now()): NaiQuota {
   const expires = num(sub.expiresAt);
   const usage = (o.usage ?? sub.usage) as Record<string, any> | undefined;
   const percent = num(usage?.percent);
+  const extraPercent = Math.max(0, num(usage?.purchasedPercent) ?? 0);
+  const baseOut = percent !== null && (percent <= 0 || usage?.isNegative === true);
   const battery: NaiBattery | null =
     percent === null
       ? null
       : {
-          percent: Math.max(0, Math.min(100, percent)),
-          empty: percent <= 0 || usage?.isNegative === true,
+          percent: baseOut ? 0 : Math.max(0, Math.min(100, percent)),
+          extraPercent,
+          // 常规电量用完会接着用额外电量,两样都没了才真的要扣 Anlas
+          empty: baseOut && extraPercent <= 0,
           secondsToNext: num(usage?.timeUntilNextPercent),
         };
   return {
@@ -244,7 +253,7 @@ const LOW_BATTERY = 2;
 
 async function freshQuota(nai: Pick<NaiSettings, 'url' | 'key'> & { model?: string }): Promise<NaiQuota | null> {
   const cached = quotaState.quota;
-  const low = isNaiV5(nai.model) && cached?.battery != null && cached.battery.percent <= LOW_BATTERY;
+  const low = isNaiV5(nai.model) && cached?.battery != null && batteryTotal(cached.battery) <= LOW_BATTERY;
   if (cached && !low && quotaState.key === nai.key.trim() && Date.now() - cached.fetchedAt < FRESH_MS) return cached;
   return refreshNaiQuota(nai);
 }
@@ -290,6 +299,11 @@ export function batteryImages(percent: number): number {
   return Math.round(IMAGES_PER_PERCENT * Math.max(0, percent));
 }
 
+/** 常规电量 + 额外电量,一共还能用多少 %。 */
+export function batteryTotal(battery: NaiBattery): number {
+  return Math.max(0, battery.percent) + Math.max(0, battery.extraPercent ?? 0);
+}
+
 /** 每天回多少 %(按「再回 1% 要多久」折算,保留一位小数);没给返回 null。 */
 export function batteryPerDay(battery: NaiBattery): number | null {
   const t = battery.secondsToNext;
@@ -297,10 +311,12 @@ export function batteryPerDay(battery: NaiBattery): number | null {
   return Math.round((86400 / t) * 10) / 10;
 }
 
-/** 「剩 32%（约 554 张）」 */
+/** 「剩 32%（约 554 张）」;有额外电量时「剩 1% + 额外 100%（约 1747 张）」 */
 export function describeBatteryLeft(battery: NaiBattery): string {
   if (battery.empty) return '已用完，再出 V5 会扣 Anlas';
-  return `剩 ${Math.round(battery.percent)}%（约 ${batteryImages(battery.percent)} 张）`;
+  const extra = Math.round(battery.extraPercent ?? 0);
+  const head = extra > 0 ? `剩 ${Math.round(battery.percent)}% + 额外 ${extra}%` : `剩 ${Math.round(battery.percent)}%`;
+  return `${head}（约 ${batteryImages(batteryTotal(battery))} 张）`;
 }
 
 /** 「每天回 11%（约 190 张），约 6 天回满」;满了或接口没给速度返回空串。 */
