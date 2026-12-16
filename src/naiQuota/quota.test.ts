@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NAI_OFFICIAL_URL } from '@/state/settings';
 
-import { anlasCost, assertNaiFreeAllowed, describeBattery, estimateGen, isFreeGen, parseSubscription, quotaState, refreshNaiQuota } from './quota';
+import { anlasCost, assertNaiFreeAllowed, describeBattery, describeBatteryLeft, estimateGen, isFreeGen, parseSubscription, quotaState, refreshNaiQuota } from './quota';
 import { isFreeOnlyBlock } from './tag';
 
 const OPUS = {
@@ -124,7 +124,7 @@ describe('V5 电量', () => {
 
   it('解析 usage:剩余百分比、是否用完、回复速度', () => {
     const q = withBattery(45);
-    expect(q.battery).toEqual({ percent: 45, empty: false, secondsToNext: 7888 });
+    expect(q.battery).toEqual({ percent: 45, extraPercent: 0, empty: false, secondsToNext: 7888 });
     expect(describeBattery(q.battery!)).toBe('剩 45%（约 779 张），每天回 11%（约 190 张），约 5 天回满');
     // 和 NovelAI App 上的读数对得上:剩 32% ≈ 554 张
     expect(describeBattery(withBattery(32).battery!)).toBe('剩 32%（约 554 张），每天回 11%（约 190 张），约 7 天回满');
@@ -139,6 +139,30 @@ describe('V5 电量', () => {
     expect(isFreeGen(q, 832, 1216, 28, 1, 'nai-diffusion-5-full')).toBe(false);
     expect(isFreeGen(q, 832, 1216, 28, 1, 'nai-diffusion-4-5-full')).toBe(true);
     expect(isFreeGen(withBattery(45), 832, 1216, 28, 1, 'nai-diffusion-5-full')).toBe(true);
+  });
+
+  it('额外电量(Extra Usage)也算免费:常规电量见底但还有额外的,V5 照样免费', () => {
+    // 官网:1% remaining, +100% Extra Usage (~1747 images)
+    const q = withBattery(1, { purchasedPercent: 100 });
+    expect(q.battery?.empty).toBe(false);
+    expect(describeBatteryLeft(q.battery!)).toBe('剩 1% + 额外 100%（约 1747 张）');
+    for (const extra of [{ isNegative: true }, {}]) {
+      const out = parseSubscription({ ...OPUS, usage: { percent: 0, purchasedPercent: 100, timeUntilNextPercent: 7888, ...extra } });
+      expect(out.battery?.empty).toBe(false);
+      expect(isFreeGen(out, 832, 1216, 23, 1, 'nai-diffusion-5-full')).toBe(true);
+      expect(describeBatteryLeft(out.battery!)).toBe('剩 0% + 额外 100%（约 1730 张）');
+    }
+    expect(withBattery(0, { purchasedPercent: 0 }).battery?.empty).toBe(true);
+  });
+
+  it('额外电量够时「只用免费额度」不拦', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ...OPUS, usage: { percent: 0, isNegative: true, purchasedPercent: 100 } }), { status: 200 })));
+    await expect(
+      assertNaiFreeAllowed({ url: NAI_OFFICIAL_URL, key: 'k3', freeOnly: true, model: 'nai-diffusion-5-full' }, { width: 832, height: 1216, steps: 23 }),
+    ).resolves.toBeUndefined();
+    vi.unstubAllGlobals();
+    quotaState.quota = null;
+    quotaState.key = '';
   });
 
   it('开着「只用免费额度」时电量用完就拦,原因写清楚', async () => {
