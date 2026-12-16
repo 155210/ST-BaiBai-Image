@@ -1,5 +1,6 @@
 import { requestCompletion, requestViaMainApi, type ChatMsg } from '@/api/client';
 import { prepareTargetText } from '@/autoTag/clean';
+import { assembleHeavyMessages, heavyFirst, heavyPresetUsable } from '@/autoTag/heavyPreset';
 import { isBookImageTag } from '@/bookImages/keep';
 import { getGenRecord, slotKey } from '@/floor/genState';
 import { BBI_IMAGE_EXTRA_KEY, type BbiImageStore } from '@/floor/storage';
@@ -23,6 +24,9 @@ import { recordedPassageIds } from './sources';
  * 【图片不能丢】图片记录按 promptHash + slotSeq 认领,挪了位置序号会变:同一次写回里把
  * 本楼(当前 swipe)图片记录的 slotSeq 按新顺序重排(与 move.ts 的单张挪位置同一套做法),
  * 提示词历史、「不发自然语言」也跟着挪。本楼还有图在排队/生成时不挪。
+ *
+ * 问 AI 也认「重型提示词」设置,与自动 tag 同口径:开了「直接用」第一次就用导入的酒馆预设;
+ * 否则返回解析不过(没给 JSON、张数/编号不对)之后,剩下的重试改用它。请求本身出错不换。
  */
 
 const TAG_RE = /<bbi_image>[\s\S]+?<\/bbi_image>/gi;
@@ -206,20 +210,38 @@ async function askPositions(
   );
   const channel = getTagGenChannel();
   const retries = Math.max(0, Math.floor(Number(settings.autoTag.retryCount) || 0));
+  const preset = settings.autoTag.heavyPreset;
+  const context = getContext();
+  const heavy = heavyPresetUsable(preset)
+    ? assembleHeavyMessages(
+        preset.entries,
+        messages,
+        typeof context?.substituteParams === 'function' ? context.substituteParams.bind(context) : undefined,
+        preset.squash,
+      )
+    : null;
+  let useHeavy = heavyFirst(preset);
   let positions: string[] | null = null;
   let lastError = '';
   for (let attempt = 0; attempt <= retries && !positions; attempt++) {
     const parsed: { value: string[] | null } = { value: null };
+    const check = { parseFailed: false };
     const validate = (raw: string) => {
+      check.parseFailed = true;
       parsed.value = parsePositions(raw, rawTags.length, ids);
+      check.parseFailed = false;
     };
-    const source = `按画面放回原位(第 ${floor} 楼${retries > 0 ? ` · 第 ${attempt + 1} 次` : ''})`;
+    const attemptHeavy = useHeavy && !!heavy;
+    const attemptMessages = attemptHeavy && heavy ? heavy : messages;
+    const tier = attemptHeavy ? ' · 重型预设' : '';
+    const source = `按画面放回原位(第 ${floor} 楼${retries > 0 ? ` · 第 ${attempt + 1} 次` : ''}${tier})`;
     try {
-      if (channel) await requestCompletion(channel, messages, { source, validate, floor });
-      else await requestViaMainApi(messages, { source, validate });
+      if (channel) await requestCompletion(channel, attemptMessages, { source, validate, floor });
+      else await requestViaMainApi(attemptMessages, { source, validate });
       positions = parsed.value;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
+      if (check.parseFailed) useHeavy = true;
     }
   }
   return positions ?? (lastError || 'AI 没给出位置');
