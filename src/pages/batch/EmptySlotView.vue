@@ -37,7 +37,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown, true));
 
 <template>
   <Teleport :to="modalHost" :disabled="!modalHost">
-    <div ref="boxEl" class="bbi-empty-lb" @click="emit('close')">
+    <div ref="boxEl" class="bbi-empty-lb">
       <div class="bbi-empty-lb__bar" @click.stop>
         <button class="bbi-empty-lb__close" type="button" title="关闭 (Esc)" @click="emit('close')">✕</button>
       </div>

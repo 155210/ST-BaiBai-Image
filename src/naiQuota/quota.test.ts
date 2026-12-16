@@ -67,6 +67,18 @@ describe('免费判断与估价', () => {
     expect(anlasCost(256, 256, 1)).toBe(2);
     expect(estimateGen(q, 1216, 1216, 28)).toMatchObject({ free: false, cost: anlasCost(1216, 1216, 28) });
   });
+
+  it('V5 是 V4.5 的 1.5 倍再向上取整:832×1216、23 步实扣 26', () => {
+    expect(anlasCost(832, 1216, 23)).toBe(17);
+    expect(anlasCost(832, 1216, 23, 1, 'nai-diffusion-4-5-full')).toBe(17);
+    expect(anlasCost(832, 1216, 23, 1, 'nai-diffusion-5-full')).toBe(26);
+    expect(anlasCost(1216, 832, 23, 1, 'nai-diffusion-5-curated')).toBe(26);
+    expect(anlasCost(832, 1216, 28, 1, 'nai-diffusion-5-full')).toBe(30);
+    expect(anlasCost(1024, 1536, 28, 2, 'nai-diffusion-5-full')).toBe(90);
+    // 电量用完的 V5:估价要带上模型
+    const empty = { ...q, battery: { percent: 0, empty: true, secondsPerPercent: 0 } } as typeof q;
+    expect(estimateGen(empty, 832, 1216, 23, 'nai-diffusion-5-full')).toMatchObject({ free: false, cost: 26 });
+  });
 });
 
 describe('assertNaiFreeAllowed', () => {

@@ -35,6 +35,7 @@
 | src/floor/Lightbox.vue | import { useViewportFit } from '@/viewportFit/fit'; | 大图贴合手机实际屏幕，底下不露黑、顶上不被挡 | 大图黑屏一截 |
 | src/floor/Lightbox.vue | useViewportFit(lightboxEl); | 同上 | 大图黑屏一截 |
 | src/floor/Lightbox.vue | ref="lightboxEl" class="bbi-lightbox" | 同上：给遮罩挂 ref | 大图黑屏一截 |
+| src/floor/Lightbox.vue | <div ref="lightboxEl" class="bbi-lightbox"> | 大图点空白处不关，只认右上角 X 和 Esc | 点左右箭头点歪了会退出大图 |
 | src/App.vue | import { useViewportFit } from '@/viewportFit/fit'; | 插件主面板也贴合手机实际屏幕，底下不露空 | 主面板底下空一截 |
 | src/App.vue | useViewportFit(overlayEl); | 同上 | 主面板底下空一截 |
 | src/App.vue | ref="overlayEl" | 同上：给遮罩挂 ref | 主面板底下空一截 |
