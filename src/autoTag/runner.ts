@@ -16,7 +16,7 @@ import { pinFocusPosition, placeSlotTag, slotExtraUpdate } from '@/rewriteHint/m
 import { addFocusedTags, dropAddedMark, settleSeqStates, waitFloorIdle } from '@/rewriteHint/move';
 import { commitFocusSources, rememberFocusSources } from '@/rewriteHint/sources';
 import { snapshotSources } from '@/rewriteHint/sources'; // 写回没成时还原段落记录
-import { mergeFloorOps, newCharsOnly, saveNewChars } from '@/newChars/slotNewChars';
+import { mergeFloorOps, saveNewChars, slotCharOps } from '@/newChars/slotNewChars';
 import { manySlotTaskNote, normalizeSlotEdits, replaceManySlots, slotSeqs, type SlotEdit } from '@/rewriteHint/multiRewrite';
 import { withSlotPositions } from '@/rewriteHint/slotPosition';
 import {
@@ -463,9 +463,9 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
     if (opts.focus) pinFocusPosition(plan.images, preparedTarget.segments, opts.focus); // fork:图钉到所选段落后
     if (opts.focus) rememberFocusSources(floor, plan.images, preparedTarget.segments, opts.focus); // fork:记下每张图按哪几段出的
 
-    // 单槽重写不落 changes:首次全量分析已为整楼建过档,这里再应用一次只会产生
-    // 重复的建档/变更记录;库文本已含本楼增量(见上面 entriesBefore),AI 照抄即可。
-    const planOps = keepFloorChars ? newCharsOnly(planChangeOps(plan), entriesBefore) : planChangeOps(plan); // fork:重写/加图也收库里没有的新角色
+    // 单槽重写/加图/挑段落:上游不落 changes(怕和首次全量分析重复)。fork 只收真正新增的:
+    // 库里没有的人,和已有角色跟库里现值不一样的字段(剧情里变矮、剪发),见 slotCharOps。
+    const planOps = keepFloorChars ? slotCharOps(planChangeOps(plan), entriesBefore) : planChangeOps(plan); // fork:重写/加图/挑段落也收新角色和角色变化
     // 锁定角色(全局库)不接受 AI changes:丢弃,不写入楼层、不参与 @替换。
     // 重放侧 applyCharTagOps 也会按锁定名再拦一次(旧消息里可能已存这类 ops)。
     const effectiveOps = lockedNames.size
