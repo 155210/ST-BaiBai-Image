@@ -311,12 +311,17 @@ export function batteryPerDay(battery: NaiBattery): number | null {
   return Math.round((86400 / t) * 10) / 10;
 }
 
-/** 「剩 32%（约 554 张）」;有额外电量时「剩 1% + 额外 100%（约 1747 张）」 */
+/**
+ * 「剩 32%（约 554 张）」;有额外电量时两段各写各的张数:
+ * 「剩 4%（约 69 张）+ 额外 77%（约 1332 张）」。常规电量见底(0%)时就不写「约 0 张」了。
+ */
 export function describeBatteryLeft(battery: NaiBattery): string {
   if (battery.empty) return '已用完，再出 V5 会扣 Anlas';
+  const pct = Math.round(Math.max(0, battery.percent));
   const extra = Math.round(battery.extraPercent ?? 0);
-  const head = extra > 0 ? `剩 ${Math.round(battery.percent)}% + 额外 ${extra}%` : `剩 ${Math.round(battery.percent)}%`;
-  return `${head}（约 ${batteryImages(batteryTotal(battery))} 张）`;
+  if (extra <= 0) return `剩 ${pct}%（约 ${batteryImages(battery.percent)} 张）`;
+  const head = pct > 0 ? `剩 ${pct}%（约 ${batteryImages(battery.percent)} 张）` : `剩 ${pct}%`;
+  return `${head} + 额外 ${extra}%（约 ${batteryImages(battery.extraPercent ?? 0)} 张）`;
 }
 
 /** 「每天回 11%（约 190 张），约 6 天回满」;满了或接口没给速度返回空串。 */
