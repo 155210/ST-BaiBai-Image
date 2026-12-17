@@ -145,13 +145,14 @@ describe('V5 电量', () => {
     // 官网:1% remaining, +100% Extra Usage (~1747 images)
     const q = withBattery(1, { purchasedPercent: 100 });
     expect(q.battery?.empty).toBe(false);
-    expect(describeBatteryLeft(q.battery!)).toBe('剩 1% + 额外 100%（约 1747 张）');
+    expect(describeBatteryLeft(q.battery!)).toBe('剩 1%（约 17 张） + 额外 100%（约 1730 张）');
     for (const extra of [{ isNegative: true }, {}]) {
       const out = parseSubscription({ ...OPUS, usage: { percent: 0, purchasedPercent: 100, timeUntilNextPercent: 7888, ...extra } });
       expect(out.battery?.empty).toBe(false);
       expect(isFreeGen(out, 832, 1216, 23, 1, 'nai-diffusion-5-full')).toBe(true);
       expect(describeBatteryLeft(out.battery!)).toBe('剩 0% + 额外 100%（约 1730 张）');
     }
+    expect(describeBatteryLeft(withBattery(4, { purchasedPercent: 77 }).battery!)).toBe('剩 4%（约 69 张） + 额外 77%（约 1332 张）');
     expect(withBattery(0, { purchasedPercent: 0 }).battery?.empty).toBe(true);
   });
 
