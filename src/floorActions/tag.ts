@@ -95,11 +95,15 @@ function takeMarks(floor: number): number[] {
  * 「写入 tag 后自动生成」),这里只在勾了「写完 tag 接着出图」时把卡片不会出的补上。
  * 没显示在聊天里(单楼操作多半如此):没有卡片,挑段落 / 一起改的那几张在这里直接出,
  * 勾了「写完 tag 接着出图」就把这一楼没出的都出掉;出图标记一并取走,免得以后翻到这楼重复出。
+ *
+ * 那个勾只管「生成生图 tag」(followBatch)。挑段落 / 一起改只按出图标记出:挑段落关了
+ * 「自动生成图片」就不挂标记、只写提示词;要是也跟着那个勾走,不但关了照样出,还会把
+ * 这一楼以前没出的图一并出掉。
  */
-export async function imagesAfterTag(floor: number): Promise<void> {
+export async function imagesAfterTag(floor: number, followBatch = true): Promise<void> {
   const shown = !!document.querySelector(`#chat .mes[mesid="${floor}"]`);
   const forced = shown ? [] : takeMarks(floor);
-  const all = thenImagesChecked() && !(shown && settings.autoTag.autoGenerate);
+  const all = followBatch && thenImagesChecked() && !(shown && settings.autoTag.autoGenerate);
   if (!all && !forced.length) return;
   if (!imagesReady()) {
     if (forced.length) toastr.warning('提示词写好了，但出图渠道还没配好，没有出图', '柏宝绘');
