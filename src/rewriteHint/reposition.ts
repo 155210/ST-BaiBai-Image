@@ -1,3 +1,4 @@
+import { floorSubstituter } from '@/autoTag/floorMacros';
 import { requestCompletion, requestViaMainApi, type ChatMsg } from '@/api/client';
 import { prepareTargetText } from '@/autoTag/clean';
 import { assembleHeavyMessages, heavyFirst, heavyPresetUsable } from '@/autoTag/heavyPreset';
@@ -216,7 +217,7 @@ async function askPositions(
     ? assembleHeavyMessages(
         preset.entries,
         messages,
-        typeof context?.substituteParams === 'function' ? context.substituteParams.bind(context) : undefined,
+        floorSubstituter(context?.chat, floor, typeof context?.substituteParams === 'function' ? context.substituteParams.bind(context) : undefined), // fork:{{lastMessage}} 等按目标楼展开
         preset.squash,
       )
     : null;

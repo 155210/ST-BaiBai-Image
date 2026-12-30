@@ -2,6 +2,7 @@ import type { STContext, STMessage, WorldInfoEntry } from '@/st/context';
 import { getCheckWorldInfo, getContext, getEjsTemplate } from '@/st/context';
 import { isWorldInfoEntryExcluded, sortWorldInfoEntriesLikeST } from '@/autoTag/excludes';
 import { stripCustomTags } from '@/autoTag/clean';
+import { substituteAtFloor } from '@/autoTag/floorMacros';
 import { settings } from '@/state/settings';
 
 /**
@@ -120,7 +121,7 @@ async function renderWorldInfoContent(
 ): Promise<string> {
   const ctx = getContext();
   // ① 展宏(substituteParams 不存在时保持原文)
-  let text = typeof ctx?.substituteParams === 'function' ? ctx.substituteParams(content) : content;
+  let text = substituteAtFloor(content, ctx?.chat, floor, typeof ctx?.substituteParams === 'function' ? ctx.substituteParams.bind(ctx) : undefined); // fork:{{lastMessage}} 等按目标楼展开
   // ② 无 EJS 标签则无需调模板插件(省去 prepareContext/sandbox 开销)
   if (!text.includes('<%')) return text;
   const ejs = getEjsTemplate();
