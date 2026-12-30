@@ -34,6 +34,7 @@ import {
   type CharTagField,
 } from '@/state/charTags';
 import { assembleHeavyMessages, heavyFirst, heavyPresetUsable } from '@/autoTag/heavyPreset';
+import { floorSubstituter } from '@/autoTag/floorMacros';
 import { fixPlanWithDict, tagHintFor, withTagHint } from '@/tagDict/autoTag';
 import { injectImageTags, parseImagePlan, type ImagePlan } from '@/autoTag/protocol';
 import {
@@ -376,7 +377,7 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
       ? assembleHeavyMessages(
           settings.autoTag.heavyPreset.entries,
           messages,
-          typeof context.substituteParams === 'function' ? context.substituteParams.bind(context) : undefined,
+          floorSubstituter(context.chat, floor, typeof context.substituteParams === 'function' ? context.substituteParams.bind(context) : undefined), // fork:{{lastMessage}} 等按目标楼展开
           settings.autoTag.heavyPreset.squash,
         )
       : null;
