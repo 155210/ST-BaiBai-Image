@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildSlotTaskNote } from '@/autoTag/slotPlan';
 
-import { normalizeRewriteHint, withRewriteHint } from './hint';
+import { normalizeRewriteHint, regenHintNote, withRewriteHint } from './hint';
 
 describe('normalizeRewriteHint', () => {
   it('去首尾空白、折叠多余空行', () => {
@@ -42,5 +42,20 @@ describe('withRewriteHint', () => {
 
   it('任务备注为空时不留前导空行', () => {
     expect(withRewriteHint('', '加上下雨的背景').startsWith('【')).toBe(true);
+  });
+});
+
+describe('regenHintNote(重新生成 tag 不指定段落时的要求)', () => {
+  it('没写要求 = 空串,和原来一样', () => {
+    expect(regenHintNote('')).toBe('');
+    expect(regenHintNote('  \n ')).toBe('');
+    expect(regenHintNote(undefined)).toBe('');
+  });
+
+  it('写了就带上,并说明优先级最高', () => {
+    const note = regenHintNote('  多画她的表情特写  ');
+    expect(note).toContain('多画她的表情特写');
+    expect(note).toContain('优先级最高');
+    expect(note.startsWith('【')).toBe(true);
   });
 });

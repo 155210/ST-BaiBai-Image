@@ -10,7 +10,7 @@ import { beginGeneration, clearGeneration, consumeGeneration } from '@/autoTag/g
 import { autoTagProfile, buildAutoTagMessages } from '@/autoTag/prompt';
 import { rebaseImagePositions, type RebaseReport } from '@/autoTag/rebase';
 import { buildSlotTaskNote } from '@/autoTag/slotPlan';
-import { withRewriteHint } from '@/rewriteHint/hint';
+import { regenHintNote, withRewriteHint } from '@/rewriteHint/hint';
 import { focusImageCount, passageTaskNote, regenImageOptions } from '@/rewriteHint/passage';
 import { pinFocusPosition, placeSlotTag, slotExtraUpdate } from '@/rewriteHint/move';
 import { addFocusedTags, dropAddedMark, settleSeqStates, waitFloorIdle } from '@/rewriteHint/move';
@@ -134,6 +134,8 @@ interface RunOptions {
   add?: boolean;
   /** fork:楼层「重新生成」不指定段落时用户填的「最多几张」,覆盖设置里的上限。 */
   count?: number;
+  /** fork:楼层「重新生成」不指定段落时用户写的要求,见 rewriteHint/hint.ts regenHintNote。 */
+  regenHint?: string;
 }
 
 /**
@@ -359,10 +361,10 @@ async function runForFloor(floor: number, opts: RunOptions = {}): Promise<TagRun
       memory,
       preparedTarget,
       anchors.text,
-      slot ? withSlotPositions(slot.many ? manySlotTaskNote(rawSource, slot.many) : withRewriteHint(buildSlotTaskNote(rawSource, slot.seq), slot.hint), rawSource, slotSeqs(slot), settings.excludes.customStripTags) : opts.focus ? passageTaskNote(opts.focus) : '', // fork:报上图的位置
+      slot ? withSlotPositions(slot.many ? manySlotTaskNote(rawSource, slot.many) : withRewriteHint(buildSlotTaskNote(rawSource, slot.seq), slot.hint), rawSource, slotSeqs(slot), settings.excludes.customStripTags) : opts.focus ? passageTaskNote(opts.focus) : regenHintNote(opts.regenHint), // fork:报上图的位置 / 重新生成的要求
       profile,
     );
-    const messages = withTagHint(builtMessages, await tagHintFor(settings.autoTag.tagDict, `${slot?.hint ?? ''}\n${opts.focus ?? ''}\n${preparedTarget.promptText}`)); // fork:标签库参考
+    const messages = withTagHint(builtMessages, await tagHintFor(settings.autoTag.tagDict, `${slot?.hint ?? ''}\n${opts.focus ?? ''}\n${opts.regenHint ?? ''}\n${preparedTarget.promptText}`)); // fork:标签库参考
     const channel = getTagGenChannel();
     // 失败重试:请求异常与「返回无法解析/校验不通过」都视为可重试的异常(后者常见于模型没遵守协议);
     // 中止信号立即收手,不消耗重试。parseImagePlan 对坏输出抛错,「无画面」则是正常返回空数组。
@@ -729,9 +731,9 @@ export async function requestFocusedTags(floor: number, hint: string, add = fals
   return runForFloor(floor, { manual: true, focus: hint, add });
 }
 
-/** fork:已有 tag 的楼「重新生成」:focus = 指定段落(几组几张),count = 不指定时最多几张。 */
-export async function requestRegenTags(floor: number, choice: { focus?: string; count?: number }): Promise<TagRunOutcome> {
-  return runForFloor(floor, { manual: true, replace: true, focus: choice.focus, count: choice.count });
+/** fork:已有 tag 的楼「重新生成」:focus = 指定段落(几组几张),count = 不指定时最多几张,hint = 不指定时写的要求。 */
+export async function requestRegenTags(floor: number, choice: { focus?: string; count?: number; hint?: string }): Promise<TagRunOutcome> {
+  return runForFloor(floor, { manual: true, replace: true, focus: choice.focus, count: choice.count, regenHint: choice.hint });
 }
 
 /** fork:同一楼一起改几张(各自的修改要求一次发给 AI),见 rewriteHint/multiRewrite.ts。 */

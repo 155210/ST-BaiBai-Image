@@ -34,3 +34,17 @@ export function withRewriteHint(taskNote: string, hint: string | null | undefine
   ];
   return taskNote ? `${taskNote}\n\n${lines.join('\n')}` : lines.join('\n');
 }
+
+/**
+ * 楼层「重新生成 tag」不指定段落时用户写的要求:整楼重写,AI 照常自己挑画面,
+ * 只是挑画面、写提示词都要照这条来。留空返回空串 = 和原来一样。
+ */
+export function regenHintNote(hint: string | null | undefined): string {
+  const text = normalizeRewriteHint(hint);
+  if (!text) return '';
+  return [
+    '【用户对这次重新生成的额外要求（优先级最高）】',
+    text,
+    '请按这条要求挑画面、写提示词；它与其它默认规则冲突时以这条要求为准，要求没提到的部分照常依据正文。',
+  ].join('\n');
+}

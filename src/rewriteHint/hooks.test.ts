@@ -55,7 +55,7 @@ describe('AI 重写要求:上游文件里的钩子', () => {
   });
 
   it('runner.ts:要求拼进发给 AI 的任务备注', () => {
-    expectHook('autoTag/runner.ts', "import { withRewriteHint } from '@/rewriteHint/hint';", '引入拼接函数');
+    expectHook('autoTag/runner.ts', "import { regenHintNote, withRewriteHint } from '@/rewriteHint/hint';", '引入拼接函数');
     expectHook(
       'autoTag/runner.ts',
       "export async function requestSlotTag(floor: number, seq: number, hint = ''): Promise<void>",
@@ -68,5 +68,11 @@ describe('AI 重写要求:上游文件里的钩子', () => {
       'withRewriteHint(buildSlotTaskNote(rawSource, slot.seq), slot.hint)',
       '任务备注后面接上要求',
     );
+  });
+
+  it('runner.ts:重新生成 tag(不指定段落)的要求拼进任务备注', () => {
+    expectHook('autoTag/runner.ts', 'regenHint?: string', 'RunOptions 带 regenHint 字段');
+    expectHook('autoTag/runner.ts', 'regenHintNote(opts.regenHint)', '任务备注里接上要求');
+    expectHook('autoTag/runner.ts', 'regenHint: choice.hint', 'requestRegenTags 把要求交给 runForFloor');
   });
 });
