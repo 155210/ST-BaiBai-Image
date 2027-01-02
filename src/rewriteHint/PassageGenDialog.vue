@@ -37,7 +37,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** notes 与 groups 一一对应:每张单独的要求(没写是空串) */
   (e: 'submit', groups: string[][], extra: string, notes: string[]): void;
-  (e: 'auto', count: number): void;
+  /** 不指定段落:extra 是写的要求;groups/notes 是指定段落那边没发的选择,一起存档 */
+  (e: 'auto', count: number, extra: string, groups: string[][], notes: string[]): void;
   /** 选择一变就发:调用方存起来,下次打开接着选(全空 = 清掉存档) */
   (e: 'save', groups: string[][], extra: string, notes: string[]): void;
   (e: 'close'): void;
@@ -47,8 +48,8 @@ const open = ref(false);
 /** 写完 tag 出不出图跟设置里「自动生成图片」走 */
 const autoGenerate = computed(() => settings.autoTag.autoGenerate);
 const regen = computed(() => props.regenMax !== undefined);
-/** 重新生成默认不指定段落(和原来点「重新生成」一样由 AI 挑) */
-const mode = ref<'auto' | 'pick'>(props.regenMax !== undefined && !props.initial ? 'auto' : 'pick');
+/** 重新生成默认不指定段落(和原来点「重新生成」一样由 AI 挑);带回来的只有要求、没有段落时也还是不指定 */
+const mode = ref<'auto' | 'pick'>(props.regenMax !== undefined && !props.initial?.groups.some(group => group.length) ? 'auto' : 'pick');
 const count = ref(Math.max(1, Math.floor(props.regenMax ?? 1)));
 const countValid = computed(() => Number.isInteger(count.value) && count.value >= 1);
 const groups = ref<string[][]>(props.initial ? props.initial.groups.map(g => [...g]) : [[]]);
@@ -129,7 +130,7 @@ function removeGroup(): void {
 
 function submit(): void {
   if (mode.value === 'auto') {
-    if (countValid.value) emit('auto', count.value);
+    if (countValid.value) emit('auto', count.value, extra.value, groups.value.map(group => [...group]), groups.value.map((_, i) => notes.value[i] ?? ''));
     return;
   }
   // 按正文顺序排,第 1 张就是最靠前的那组
@@ -185,7 +186,20 @@ onMounted(() => {
         <span class="bbi-modal-label">最多几张（AI 自己挑画面，不设上限）</span>
         <input v-model.number="count" class="bbi-input" type="number" min="1" step="1" inputmode="numeric" enterkeyhint="done" />
       </label>
-      <template v-else>
+      <label v-if="mode === 'auto'" class="bbi-passage-gen__extra">
+        <span class="bbi-modal-label">这次的要求（可留空，AI 挑画面、写 tag 都照这个来）</span>
+        <BbiTextarea
+          v-model="extra"
+          :rows="2"
+          :max-rows="5"
+          enterkeyhint="done"
+          placeholder="比如：多画她的表情特写、别画打斗那段、都用全身构图"
+        />
+      </label>
+      <p v-if="mode === 'auto' && restored && initial?.extra.trim()" class="bbi-passage-gen__tip bbi-passage-gen__restored">
+        {{ initialKind === 'draft' ? '已带上上次写了没发的要求。' : '上次没写成，已带上上次写的要求，可以直接再发。' }}
+      </p>
+      <template v-if="mode === 'pick'">
       <p class="bbi-passage-gen__tip">
         点选要画的段落（可多选）就是一张图；想多出几张，点「＋ 再分一张」接着挑下一组。几张一起只问一次 AI，{{ autoGenerate ? '写完直接出图。' : '写完只写提示词（「自动生成图片」关着），到卡片上点生成再出图。' }}
         <template v-if="existing && !regen">本楼已有 {{ existing }} 张图（列表里标了各插在哪段后面；按段落出的会在那几段上标「出过第 N 张」），新图会放在各自段落后面，原来的图不动。</template>

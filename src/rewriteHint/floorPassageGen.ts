@@ -109,8 +109,8 @@ function existingImageMarks(floor: number): ImageMarks {
 interface DialogHandlers {
   /** 挑好段落:hint 是拼好的「第 N 张图只画正文」要求 */
   onSubmit: (hint: string) => void;
-  /** 重新生成不指定段落:最多几张 */
-  onAuto?: (count: number) => void;
+  /** 重新生成不指定段落:最多几张,hint 是用户写的要求(没写是空串) */
+  onAuto?: (count: number, hint: string) => void;
   /** 没选就关了 */
   onCancel?: () => void;
 }
@@ -196,11 +196,13 @@ export function openPassageGenDialog(floor: number, handlers: DialogHandlers, ex
           if (groups.some(group => group.length) || extra.trim()) saveDraft(key, draftFrom(regen, groups, extra, passages, Date.now(), notes));
           else clearDraft(key);
         },
-        onAuto: (count: number) => {
+        onAuto: (count: number, extra = '', groups: string[][] = [[]], notes: string[] = []) => {
           if (closing) return;
+          // 要求留到写成为止(正文变了才作废),和指定段落一样:等 AI 时页面被杀也不丢
+          if (groups.some(group => group.length) || extra.trim()) saveDraft(key, { ...draftFrom(regen, groups, extra, passages, Date.now(), notes), sent: textMark(text) });
           settled = true;
           close();
-          handlers.onAuto?.(count);
+          handlers.onAuto?.(count, normalizeRewriteHint(extra));
         },
       }),
       container,
@@ -244,15 +246,15 @@ export function openPassageGenFor(floor: number, button?: HTMLElement, onDone?: 
 
 /**
  * 已有 tag 的楼按「重新生成」(上游 actionButton 的确认窗换成这个):
- * 不指定段落 → { count }(最多几张,覆盖设置的上限);指定段落 → { focus }(几组几张);取消 → null。
+ * 不指定段落 → { count, hint? }(最多几张,覆盖设置的上限;hint 是写的要求);指定段落 → { focus }(几组几张);取消 → null。
  */
-export function chooseRegen(floor: number): Promise<{ focus?: string; count?: number } | null> {
+export function chooseRegen(floor: number): Promise<{ focus?: string; count?: number; hint?: string } | null> {
   return new Promise(resolve => {
     openPassageGenDialog(
       floor,
       {
         onSubmit: focus => resolve({ focus }),
-        onAuto: count => resolve({ count }),
+        onAuto: (count, hint) => resolve(hint ? { count, hint } : { count }),
         onCancel: () => resolve(null),
       },
       0,
